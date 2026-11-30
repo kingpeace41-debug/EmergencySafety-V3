@@ -15,13 +15,40 @@ internal object SedaPhraseMatcher {
 
     fun isValid(phrase: String): Boolean = format.matches(normalize(phrase))
 
-    fun matches(phrase: String, recognized: String): Boolean {
-        val match = format.matchEntire(normalize(phrase)) ?: return false
+    private val scaleWords = setOf("yüz", "bin", "milyon", "milyar", "trilyon")
+
+    fun countMatches(phrase: String, recognized: String): Int {
+        val match = format.matchEntire(normalize(phrase)) ?: return 0
         val word = match.groupValues[1]
         val number = match.groupValues[2].toInt()
-        val spokenNumber = listOf(tens[number / 10], units[number % 10])
-            .filter { it.isNotEmpty() }.joinToString(" ")
-        val result = normalize(recognized.trim().trimEnd('.', '!', '?'))
-        return result == "$word $number" || result == "$word $spokenNumber"
+        val words = Regex("""[\p{L}\p{N}]+""").findAll(normalize(recognized)).map { it.value }.toList()
+        val spokenTens = tens[number / 10]
+        val spokenUnit = units[number % 10]
+        var count = 0
+        var index = 0
+        while (index < words.size) {
+            if (words[index] != word) {
+                index++
+                continue
+            }
+            val next = words.getOrNull(index + 1)
+            val end = when {
+                next == number.toString() -> index + 2
+                next == spokenTens && spokenUnit.isEmpty() && words.getOrNull(index + 2)?.let { it in units } != true -> index + 2
+                next == spokenTens && spokenUnit.isNotEmpty() && words.getOrNull(index + 2) == spokenUnit -> index + 3
+                else -> null
+            }
+
+            val following = end?.let { words.getOrNull(it) }
+            if (end != null && following?.let { it in scaleWords } != true &&
+                following?.firstOrNull()?.isDigit() != true
+            ) {
+                count++
+                index = end
+            } else {
+                index++
+            }
+        }
+        return count
     }
 }

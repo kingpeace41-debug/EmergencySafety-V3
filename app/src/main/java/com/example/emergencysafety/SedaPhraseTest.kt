@@ -80,14 +80,16 @@ internal object SedaPhraseTest {
                     val text = recognizer.getResult(stream).text.trim()
                     if (text.isNotEmpty()) lastText = text
                     recognizer.reset(stream)
-                    if (SedaPhraseMatcher.matches(phrase, text)) {
-                        if (matched == 0) firstMatch = SystemClock.elapsedRealtime()
-                        matched++
-                        if (matched == 2) {
-                            val interval = SystemClock.elapsedRealtime() - firstMatch
-                            return "Seda: 2/2 eşleşti. İki onay arası: $interval ms. Tanıma işlem süresi: $decodeMs ms."
-                        }
+                    val matches = SedaPhraseMatcher.countMatches(phrase, text)
+                    if (matches == 0) continue
+                    val nowMatched = SystemClock.elapsedRealtime()
+                    if (matched + matches >= 2) {
+                        val timing = if (matched == 0) "İki eşleşme aynı tanıma metninde."
+                            else "İki onay arası: ${nowMatched - firstMatch} ms."
+                        return "Seda: 2/2 eşleşti. $timing Tanıma işlem süresi: $decodeMs ms."
                     }
+                    firstMatch = nowMatched
+                    matched += matches
                 }
                 return "Seda: $matched/2 eşleşti. Son tanınan: ${lastText.ifEmpty { "—" }}. Tanıma işlem süresi: $decodeMs ms."
             } finally {
