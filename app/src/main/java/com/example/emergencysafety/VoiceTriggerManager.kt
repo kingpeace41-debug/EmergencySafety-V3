@@ -1,531 +1,225 @@
-
 package com.example.emergencysafety
 
-import android.content.ContentValues
+import android.annotation.SuppressLint
 import android.content.Context
-import android.net.Uri
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.media.MediaRecorder
 import android.os.Build
-import android.os.Environment
+import android.os.PowerManager
 import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
-import android.provider.MediaStore
 import android.util.Log
-import org.json.JSONObject
-import org.vosk.Model
-import org.vosk.Recognizer
-import org.vosk.android.SpeechService
-import org.vosk.android.StorageService
-import java.io.File
-import java.util.Locale
+import com.k2fsa.sherpa.onnx.OnlineLMConfig
+import com.k2fsa.sherpa.onnx.OnlineModelConfig
+import com.k2fsa.sherpa.onnx.OnlineRecognizer
+import com.k2fsa.sherpa.onnx.OnlineRecognizerConfig
+import com.k2fsa.sherpa.onnx.OnlineTransducerModelConfig
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
-class VoiceTriggerManager(private val context: Context) {
+internal class VoiceTriggerManager(private val context: Context) {
+    private val prefs = context.getSharedPreferences(VoiceCommand.PREFS, Context.MODE_PRIVATE)
+    private var worker: Job? = null
 
-    private val tag = "VoiceTriggerManager"
-    private val diagnosticFileName = "EmergencySafety-diagnostics.txt"
-    private val diagnosticLock = Any()
-    private val prefsName = "VoiceCommandSettings"
-
-    private var diagnosticUri: Uri? = null
-    private var diagnosticFile: File? = null
-
-    private var model: Model? = null
-    private var recognizer: Recognizer? = null
-    private var speechService: SpeechService? = null
-
-    private var onRedStartCallback: (() -> Unit)? = null
-    private var onRedStopCallback: (() -> Unit)? = null
-    private var onSirenStartCallback: (() -> Unit)? = null
-    private var onSirenStopCallback: (() -> Unit)? = null
-
-    @Volatile
-    private var isListening = false
-
-    @Volatile
-    private var isPreparingModel = false
-
-    private var pendingCommand: String? = null
-    private var pendingCommandTime = 0L
-    private val confirmationWindowMs = 3000L
-
-    private fun diagnostic(event: String) {
-        val line = "${System.currentTimeMillis()} | " +
-            "${SystemClock.elapsedRealtime()} | $event\n"
-
-        Log.d(tag, line.trim())
-
-        synchronized(diagnosticLock) {
-            try {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    var uri = diagnosticUri
-
-                    if (uri == null) {
-                        val collection =
-                            MediaStore.Downloads.EXTERNAL_CONTENT_URI
-
-                        val projection = arrayOf(
-                            MediaStore.MediaColumns._ID
-                        )
-
-                        val selection =
-                            "${MediaStore.MediaColumns.DISPLAY_NAME}=? AND " +
-                                "${MediaStore.MediaColumns.RELATIVE_PATH}=?"
-
-                        val selectionArgs = arrayOf(
-                            diagnosticFileName,
-                            Environment.DIRECTORY_DOWNLOADS + "/"
-                        )
-
-                        context.contentResolver.query(
-                            collection,
-                            projection,
-                            selection,
-                            selectionArgs,
-                            null
-                        )?.use { cursor ->
-                            if (cursor.moveToFirst()) {
-                                val id = cursor.getLong(0)
-                                uri = Uri.withAppendedPath(
-                                    collection,
-                                    id.toString()
-                                )
-                            }
-                        }
-
-                        if (uri == null) {
-                            val values = ContentValues().apply {
-                                put(
-                                    MediaStore.MediaColumns.DISPLAY_NAME,
-                                    diagnosticFileName
-                                )
-                                put(
-                                    MediaStore.MediaColumns.MIME_TYPE,
-                                    "text/plain"
-                                )
-                                put(
-                                    MediaStore.MediaColumns.RELATIVE_PATH,
-                                    Environment.DIRECTORY_DOWNLOADS + "/"
-                                )
-                            }
-
-                            uri = context.contentResolver.insert(
-                                collection,
-                                values
-                            )
-                        }
-
-                        diagnosticUri = uri
-                    }
-
-                    val target = uri
-                        ?: throw IllegalStateException(
-                            "Teşhis dosyası oluşturulamadı"
-                        )
-
-                    context.contentResolver.openOutputStream(
-                        target,
-                        "wa"
-                    )?.bufferedWriter(Charsets.UTF_8)?.use { writer ->
-                        writer.write(line)
-                    } ?: throw IllegalStateException(
-                        "Teşhis dosyası açılamadı"
-                    )
-                } else {
-                    val file = diagnosticFile ?: File(
-                        context.getExternalFilesDir(null)
-                            ?: context.filesDir,
-                        diagnosticFileName
-                    ).also {
-                        diagnosticFile = it
-                    }
-
-                    file.appendText(line, Charsets.UTF_8)
-                }
-            } catch (exception: Exception) {
-                Log.e(tag, "TEŞHİS DOSYASINA YAZILAMADI", exception)
-            }
-        }
-    }
-
-    private fun logDetailedError(
-        prefix: String,
-        exception: Throwable
-    ) {
-        Log.e(tag, prefix, exception)
-
-        diagnostic("$prefix: ${exception.javaClass.name}")
-        diagnostic("HATA_MESAJI: ${exception.message ?: "Mesaj yok"}")
-
-        var cause = exception.cause
-        var depth = 1
-
-        while (cause != null && depth <= 5) {
-            diagnostic(
-                "HATA_NEDENI_$depth: " +
-                    "${cause.javaClass.name}: ${cause.message ?: "Mesaj yok"}"
-            )
-            cause = cause.cause
-            depth++
-        }
-
-        exception.stackTrace.take(8).forEachIndexed { index, element ->
-            diagnostic("STACK_$index: $element")
-        }
-    }
-
-    private fun normalize(text: String): String {
-        var result = text.lowercase(Locale("tr", "TR"))
-            .replace(Regex("[^\\p{L}\\p{N}\\s]"), " ")
-            .replace(Regex("\\s+"), " ")
-            .trim()
-
-        result = result
-            .replace(
-                Regex("(?<!\\p{L})kırk\\s*bir(?!\\p{L})"),
-                "41"
-            )
-            .replace(
-                Regex("(?<!\\p{L})kırk\\s*iki(?!\\p{L})"),
-                "42"
-            )
-
-        return result.replace(Regex("\\s+"), " ").trim()
-    }
-
-    private fun getCommand(
-        key: String,
-        defaultValue: String
-    ): String {
-        val prefs = context.getSharedPreferences(
-            prefsName,
-            Context.MODE_PRIVATE
-        )
-
-        return normalize(
-            prefs.getString(key, defaultValue) ?: defaultValue
-        )
-    }
-
-    private fun vibrate(pattern: LongArray) {
-        try {
-            val vibrator =
-                context.getSystemService(Context.VIBRATOR_SERVICE)
-                    as? Vibrator
-
-            if (vibrator?.hasVibrator() == true) {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    vibrator.vibrate(
-                        VibrationEffect.createWaveform(pattern, -1)
-                    )
-                } else {
-                    @Suppress("DEPRECATION")
-                    vibrator.vibrate(pattern, -1)
-                }
-            }
-        } catch (exception: Exception) {
-            logDetailedError("TITRESIM_HATASI", exception)
-        }
-    }
-
-    private data class VoiceCommand(
-        val key: String,
-        val phrase: String,
-        val action: () -> Unit
-    )
-
-    private fun getCommands(): List<VoiceCommand> {
-        val commands = mutableListOf<VoiceCommand>()
-
-        onRedStartCallback?.let {
-            commands.add(
-                VoiceCommand(
-                    "red_start",
-                    getCommand("red_start", "kırmızı 41"),
-                    it
-                )
-            )
-        }
-
-        onRedStopCallback?.let {
-            commands.add(
-                VoiceCommand(
-                    "red_stop",
-                    getCommand("red_stop", "kırmızı 42"),
-                    it
-                )
-            )
-        }
-
-        onSirenStartCallback?.let {
-            commands.add(
-                VoiceCommand(
-                    "siren_start",
-                    getCommand("siren_start", "siren aç"),
-                    it
-                )
-            )
-        }
-
-        onSirenStopCallback?.let {
-            commands.add(
-                VoiceCommand(
-                    "siren_stop",
-                    getCommand("siren_stop", "siren kapat"),
-                    it
-                )
-            )
-        }
-
-        return commands
-            .filter { it.phrase.isNotBlank() }
-            .sortedByDescending { it.phrase.length }
-    }
-
-    private fun handleCommand(
-        commandKey: String,
-        action: () -> Unit
-    ) {
-        if (!isListening) return
-
-        val now = SystemClock.elapsedRealtime()
-
-        if (
-            pendingCommand == commandKey &&
-            now - pendingCommandTime <= confirmationWindowMs
-        ) {
-            pendingCommand = null
-            pendingCommandTime = 0L
-
-            diagnostic("KOMUT_DOGRULANDI: $commandKey")
-
-            try {
-                action()
-            } catch (exception: Exception) {
-                logDetailedError(
-                    "KOMUT_ISLEM_HATASI: $commandKey",
-                    exception
-                )
-            } finally {
-                vibrate(longArrayOf(0, 100, 70, 100))
-            }
-        } else {
-            pendingCommand = commandKey
-            pendingCommandTime = now
-            diagnostic("ILK_KOMUT_ALGISI: $commandKey")
-        }
-    }
-
-    private fun processRecognizedText(text: String) {
-        if (!isListening) return
-
-        val spoken = normalize(text)
-        if (spoken.isBlank()) return
-
-        // TEŞHİS: Vosk'un tanıdığı gerçek kelimeleri kaydet.
-        diagnostic("VOSK_TANIMA_METNI: $spoken")
-
-        val words = spoken.split(" ")
-        val commands = getCommands()
-        var index = 0
-
-        while (index < words.size && isListening) {
-            var matched: VoiceCommand? = null
-            var matchedWordCount = 0
-
-            for (command in commands) {
-                val commandWords = command.phrase.split(" ")
-                val end = index + commandWords.size
-
-                if (
-                    end <= words.size &&
-                    words.subList(index, end) == commandWords
-                ) {
-                    matched = command
-                    matchedWordCount = commandWords.size
-                    break
-                }
-            }
-
-            if (matched != null) {
-                handleCommand(matched.key, matched.action)
-                index += matchedWordCount
-            } else {
-                index++
-            }
-        }
-    }
-
-    private fun processVoskResult(result: String) {
-        if (!isListening || result.isBlank()) return
-
-        try {
-            val recognizedText = JSONObject(result).optString("text", "")
-
-            if (recognizedText.isNotBlank()) {
-                processRecognizedText(recognizedText)
-            }
-        } catch (exception: Exception) {
-            logDetailedError("VOSK_SONUC_OKUMA_HATASI", exception)
-        }
+    private companion object {
+        const val TAG = "VoiceTriggerManager"
+        const val SAMPLE_RATE = 16_000
+        const val MICROPHONE_START_TIMEOUT_MS = 5_000L
+        const val CONFIRMATION_WINDOW_MS = 5_000L
+        val microphoneLock = Mutex()
     }
 
     fun startListening(
-        onRedStart: () -> Unit,
-        onRedStop: () -> Unit,
-        onSirenStart: () -> Unit,
-        onSirenStop: () -> Unit
+        scope: CoroutineScope,
+        onReady: () -> Unit,
+        onCommand: (VoiceCommand) -> Unit,
+        onError: () -> Unit
     ) {
-        onRedStartCallback = onRedStart
-        onRedStopCallback = onRedStop
-        onSirenStartCallback = onSirenStart
-        onSirenStopCallback = onSirenStop
+        if (worker?.isActive == true) return
 
-        if (isListening || isPreparingModel) {
-            diagnostic("VOSK_DINLEME_VEYA_HAZIRLIK_ZATEN_AKTIF")
-            return
+        worker = scope.launch(Dispatchers.Default) {
+            try {
+                microphoneLock.withLock { listen(onReady, onCommand) }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                Log.e(TAG, "Sesli komut dinlemesi durdu.", error)
+                withContext(Dispatchers.Main.immediate) { onError() }
+            } catch (error: LinkageError) {
+                Log.e(TAG, "Seda sesli komut motoru yüklenemedi.", error)
+                withContext(Dispatchers.Main.immediate) { onError() }
+            }
         }
-
-        diagnostic("VOSK_DINLEME_BASLATMA_ISTEGI")
-
-        isListening = true
-        isPreparingModel = true
-
-        try {
-            StorageService.unpack(
-                context,
-                "model",
-                "model",
-                { loadedModel ->
-                    isPreparingModel = false
-
-                    if (!isListening) {
-                        try {
-                            loadedModel.close()
-                        } catch (exception: Exception) {
-                            logDetailedError(
-                                "KULLANILMAYACAK_MODEL_KAPATMA_HATASI",
-                                exception
-                            )
-                        }
-
-                        diagnostic("VOSK_MODEL_ACILDI_AMA_DINLEME_KAPALI")
-                        return@unpack
-                    }
-
-                    model = loadedModel
-                    diagnostic("VOSK_MODEL_BASARIYLA_ACILDI")
-
-                    startVoskRecognition()
-                },
-                { exception ->
-                    isPreparingModel = false
-                    isListening = false
-
-                    logDetailedError("VOSK_MODEL_ACMA_HATASI", exception)
-                }
-            )
-        } catch (exception: Exception) {
-            isPreparingModel = false
-            isListening = false
-
-            logDetailedError("VOSK_HAZIRLIK_HATASI", exception)
-        }
-    }
-
-    private fun startVoskRecognition() {
-        if (!isListening) return
-
-        try {
-            val loadedModel = model
-                ?: throw IllegalStateException("Vosk modeli hazır değil")
-
-            val newRecognizer = Recognizer(loadedModel, 16000.0f)
-            recognizer = newRecognizer
-
-            val newSpeechService = SpeechService(
-                newRecognizer,
-                16000.0f
-            )
-
-            speechService = newSpeechService
-
-            newSpeechService.startListening(
-                object : org.vosk.android.RecognitionListener {
-
-                    override fun onPartialResult(hypothesis: String) {
-                        // Ara sonuçlar komut olarak çalıştırılmaz.
-                    }
-
-                    override fun onResult(hypothesis: String) {
-                        processVoskResult(hypothesis)
-                    }
-
-                    override fun onFinalResult(hypothesis: String) {
-                        processVoskResult(hypothesis)
-                    }
-
-                    override fun onError(exception: Exception) {
-                        logDetailedError("VOSK_SES_TANIMA_HATASI", exception)
-                    }
-
-                    override fun onTimeout() {
-                        diagnostic("VOSK_DINLEME_ZAMAN_ASIMI")
-                    }
-                }
-            )
-
-            diagnostic("VOSK_DINLEME_BASLADI")
-        } catch (exception: Exception) {
-            logDetailedError("VOSK_DINLEME_BASLATMA_HATASI", exception)
-
-            isListening = false
-            releaseVoskResources()
-        }
-    }
-
-    private fun releaseVoskResources() {
-        try {
-            speechService?.cancel()
-        } catch (exception: Exception) {
-            logDetailedError("VOSK_DINLEME_IPTAL_HATASI", exception)
-        }
-
-        try {
-            speechService?.shutdown()
-        } catch (exception: Exception) {
-            logDetailedError("VOSK_SES_KAYNAGI_KAPATMA_HATASI", exception)
-        }
-
-        speechService = null
-
-        try {
-            recognizer?.close()
-        } catch (exception: Exception) {
-            logDetailedError("VOSK_TANIYICI_KAPATMA_HATASI", exception)
-        }
-
-        recognizer = null
-
-        try {
-            model?.close()
-        } catch (exception: Exception) {
-            logDetailedError("VOSK_MODEL_KAPATMA_HATASI", exception)
-        }
-
-        model = null
     }
 
     fun stopListening() {
-        diagnostic("VOSK_DINLEME_DURDURMA_ISTEGI")
+        worker?.cancel()
+        worker = null
+    }
 
-        isListening = false
-        pendingCommand = null
-        pendingCommandTime = 0L
+    @SuppressLint("MissingPermission", "WakelockTimeout")
+    private suspend fun listen(onReady: () -> Unit, onCommand: (VoiceCommand) -> Unit) {
+        val recognizer = createRecognizer()
+        try {
+            currentCoroutineContext().ensureActive()
+            val stream = recognizer.createStream()
+            try {
+                val minimum = AudioRecord.getMinBufferSize(
+                    SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
+                )
+                check(minimum > 0) { "Mikrofon ses biçimi desteklenmiyor ($minimum)." }
+                val input = AudioRecord(
+                    MediaRecorder.AudioSource.VOICE_RECOGNITION,
+                    SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT,
+                    maxOf(minimum, SAMPLE_RATE)
+                )
+                val power = context.getSystemService(PowerManager::class.java)
+                val wakeLock = power?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "EmergencySafety:VoiceCommands")
+                try {
+                    check(input.state == AudioRecord.STATE_INITIALIZED) { "Mikrofon hazırlanamadı." }
+                    wakeLock?.acquire()
+                    input.startRecording()
+                    check(input.recordingState == AudioRecord.RECORDSTATE_RECORDING) { "Mikrofon başlatılamadı." }
 
-        releaseVoskResources()
+                    val startedAt = SystemClock.elapsedRealtime()
+                    val frame = ShortArray(SAMPLE_RATE / 10)
+                    val confirmation = CommandConfirmation()
+                    var ready = false
+                    while (true) {
+                        currentCoroutineContext().ensureActive()
+                        val count = input.read(frame, 0, frame.size, AudioRecord.READ_NON_BLOCKING)
+                        check(count >= 0) { "Mikrofon okuma hatası ($count)." }
+                        if (!ready) {
+                            ready = (0 until count).any { frame[it] != 0.toShort() }
+                            if (ready) {
+                                withContext(Dispatchers.Main.immediate) { onReady() }
+                            } else {
+                                check(SystemClock.elapsedRealtime() - startedAt < MICROPHONE_START_TIMEOUT_MS) {
+                                    "Mikrofondan ses verisi alınamadı."
+                                }
+                            }
+                        }
+                        if (count == 0) {
+                            delay(20)
+                            continue
+                        }
+                        if (!ready) continue
 
-        isPreparingModel = false
+                        stream.acceptWaveform(FloatArray(count) { frame[it] / 32768f }, SAMPLE_RATE)
+                        while (recognizer.isReady(stream)) {
+                            currentCoroutineContext().ensureActive()
+                            recognizer.decode(stream)
+                        }
+                        if (!recognizer.isEndpoint(stream)) continue
+                        val text = recognizer.getResult(stream).text
+                        recognizer.reset(stream)
+                        confirmation.process(text, onCommand)
+                    }
+                } finally {
+                    try {
+                        if (input.recordingState == AudioRecord.RECORDSTATE_RECORDING) input.stop()
+                    } finally {
+                        try {
+                            input.release()
+                        } finally {
+                            if (wakeLock?.isHeld == true) wakeLock.release()
+                        }
+                    }
+                }
+            } finally {
+                stream.release()
+            }
+        } finally {
+            recognizer.release()
+        }
+    }
 
-        diagnostic("VOSK_DINLEME_DURDURULDU")
+    private fun createRecognizer() = OnlineRecognizer(
+        context.assets,
+        OnlineRecognizerConfig(
+            modelConfig = OnlineModelConfig(
+                transducer = OnlineTransducerModelConfig(
+                    encoder = "seda/encoder.int8.onnx",
+                    decoder = "seda/decoder.onnx",
+                    joiner = "seda/joiner.int8.onnx"
+                ),
+                tokens = "seda/tokens.txt",
+                modelType = "zipformer2"
+            ),
+            lmConfig = OnlineLMConfig(model = "seda/rnnlm.int8.onnx", scale = 0.6f),
+            decodingMethod = "modified_beam_search",
+            maxActivePaths = 4
+        )
+    )
+
+    private inner class CommandConfirmation {
+        private var activePhrases: List<String> = emptyList()
+        private var pending: VoiceCommand? = null
+        private var pendingAt = 0L
+
+        suspend fun process(text: String, onCommand: (VoiceCommand) -> Unit) {
+            val words = SedaPhraseMatcher.words(text)
+            if (words.isEmpty()) return
+
+            val phrases = VoiceCommand.entries.map { it.read(prefs) }
+            if (phrases != activePhrases) {
+                pending = null
+                activePhrases = phrases
+            }
+            val commands = VoiceCommand.entries.zip(phrases.map { SedaPhraseMatcher.Phrase(it) })
+            val now = SystemClock.elapsedRealtime()
+            var index = 0
+            while (index < words.size) {
+                val lengths = commands.map { it.second.matchLength(words, index) }
+                val length = lengths.maxOrNull() ?: 0
+                val matchIndex = lengths.indexOf(length)
+                if (length == 0 || lengths.lastIndexOf(length) != matchIndex) {
+                    index++
+                    continue
+                }
+
+                val command = commands[matchIndex].first
+                if (pending == command && now - pendingAt <= CONFIRMATION_WINDOW_MS) {
+                    pending = null
+                    withContext(Dispatchers.Main.immediate) {
+                        if (command.read(prefs) == phrases[matchIndex]) {
+                            try {
+                                onCommand(command)
+                                vibrate()
+                            } catch (error: RuntimeException) {
+                                Log.e(TAG, "Sesli komut çalıştırılamadı: ${command.key}", error)
+                            }
+                        }
+                    }
+                    return
+                }
+                pending = command
+                pendingAt = now
+                index += length
+            }
+        }
+    }
+
+    private fun vibrate() {
+        val vibrator = context.getSystemService(Vibrator::class.java) ?: return
+        if (!vibrator.hasVibrator()) return
+        val pattern = longArrayOf(0, 100, 70, 100)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            vibrator.vibrate(VibrationEffect.createWaveform(pattern, -1))
+        } else {
+            @Suppress("DEPRECATION")
+            vibrator.vibrate(pattern, -1)
+        }
     }
 }

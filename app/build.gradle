@@ -8,14 +8,6 @@ plugins {
 android {
     namespace 'com.example.emergencysafety'
     compileSdk 34
-    ndkVersion '27.2.12479018'
-
-    externalNativeBuild {
-        cmake {
-            path file('src/main/cpp/CMakeLists.txt')
-            version '3.22.1'
-        }
-    }
 
     defaultConfig {
         applicationId "com.example.emergencysafety"
@@ -23,8 +15,8 @@ android {
         targetSdk 34
         versionCode 1
         versionName "1.0"
-        externalNativeBuild {
-            cmake { abiFilters "arm64-v8a", "x86_64" }
+        ndk {
+            abiFilters "arm64-v8a", "x86_64"
         }
     }
 
@@ -75,9 +67,6 @@ dependencies {
 
     // Kotlin Coroutines
     implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0'
-
-    // Vosk çevrimdışı konuşma tanıma
-    implementation 'com.alphacephei:vosk-android:0.3.75'
 
     // Google Fused Location Provider
     implementation 'com.google.android.gms:play-services-location:21.3.0'

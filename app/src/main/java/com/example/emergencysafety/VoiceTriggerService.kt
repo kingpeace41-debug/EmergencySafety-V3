@@ -37,15 +37,6 @@ class VoiceTriggerService : Service() {
         voiceTriggerManager = VoiceTriggerManager(this)
 
         setSirenActive(false)
-
-        startForegroundServiceWithNotification()
-
-        voiceTriggerManager.startListening(
-            onRedStart = { triggerRedCode() },
-            onRedStop = { stopRedCode() },
-            onSirenStart = { triggerSirenCode() },
-            onSirenStop = { stopSirenCode() }
-        )
     }
 
     override fun onStartCommand(
@@ -55,10 +46,68 @@ class VoiceTriggerService : Service() {
     ): Int {
         when (intent?.action) {
             "ACTION_STOP_SIREN" -> stopSirenCode()
-            "ACTION_STOP_RED" -> stopRedCode()
+            "ACTION_STOP_RED" -> {
+                stopRedCode()
+                return START_NOT_STICKY
+            }
         }
 
+        val settings = getSharedPreferences("AppSettings", MODE_PRIVATE)
+        if (!settings.getBoolean("is_voice_active", false)) {
+            if (!redCodeInProgress) stopSelf()
+            return START_NOT_STICKY
+        }
+        if (!startingOrListening) startVoiceCommands()
         return START_STICKY
+    }
+
+    private var startingOrListening = false
+
+    private fun startVoiceCommands() {
+        try {
+            createVoiceChannel()
+            val notification = listeningNotification("Sesli komut motoru hazırlanıyor…")
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                startForeground(1, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+            } else {
+                startForeground(1, notification)
+            }
+        } catch (error: RuntimeException) {
+            Log.e("EmergencySafety", "Mikrofon servisi başlatılamadı.", error)
+            handleListeningError()
+            return
+        }
+        startingOrListening = true
+        voiceTriggerManager.startListening(
+            serviceScope,
+            onReady = { updateListeningNotification("Ses komutları dinleniyor.") },
+            onCommand = { command ->
+                when (command) {
+                    VoiceCommand.RED_START -> triggerRedCode()
+                    VoiceCommand.RED_STOP -> stopRedCode()
+                    VoiceCommand.SIREN_START -> triggerSirenCode()
+                    VoiceCommand.SIREN_STOP -> stopSirenCode()
+                }
+            },
+            onError = ::handleListeningError
+        )
+    }
+
+    private fun handleListeningError() {
+        startingOrListening = false
+        getSharedPreferences("AppSettings", MODE_PRIVATE).edit()
+            .putBoolean("is_voice_active", false)
+            .apply()
+        createVoiceChannel()
+        val message = "Sesli komut dinlemesi durdu. Ana ekrandan yeniden aç."
+        reportStatus(message)
+        if (redCodeInProgress || getSharedPreferences("AppSettings", MODE_PRIVATE)
+                .getBoolean("is_siren_active", false)
+        ) {
+            updateListeningNotification(message)
+        } else {
+            stopSelf()
+        }
     }
 
     private fun triggerRedCode() {
@@ -300,39 +349,30 @@ class VoiceTriggerService : Service() {
             .apply()
     }
 
-    private fun startForegroundServiceWithNotification() {
-        val channelId = "voice_trigger_channel"
-
-        val notificationManager =
-            getSystemService(NOTIFICATION_SERVICE)
-                as NotificationManager
-
+    private fun createVoiceChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
-                channelId,
+                "voice_trigger_channel",
                 "Ses Algılama Servisi",
                 NotificationManager.IMPORTANCE_LOW
             )
-
-            notificationManager.createNotificationChannel(channel)
+            getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }
+    }
 
-        val notification: Notification =
-            NotificationCompat.Builder(this, channelId)
-                .setContentTitle("Emergency Safety Aktif")
-                .setContentText("Ses komutları dinleniyor...")
-                .setSmallIcon(R.drawable.ic_app_logo)
-                .setOngoing(true)
-                .build()
+    private fun listeningNotification(message: String): Notification =
+        NotificationCompat.Builder(this, "voice_trigger_channel")
+            .setContentTitle("Emergency Safety")
+            .setContentText(message)
+            .setSmallIcon(R.drawable.ic_app_logo)
+            .setOngoing(true)
+            .build()
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            startForeground(
-                1,
-                notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
-            )
-        } else {
-            startForeground(1, notification)
+    private fun updateListeningNotification(message: String) {
+        try {
+            getSystemService(NotificationManager::class.java).notify(1, listeningNotification(message))
+        } catch (error: SecurityException) {
+            Log.w("EmergencySafety", "Dinleme bildirimi izni yok.", error)
         }
     }
 

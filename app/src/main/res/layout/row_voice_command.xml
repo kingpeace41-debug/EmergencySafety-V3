@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="#341014"
+    android:orientation="horizontal"
+    android:minHeight="56dp">
+
+    <TextView
+        android:id="@+id/voiceCommandLabel"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center_vertical"
+        android:layout_weight="1.25"
+        android:paddingStart="8dp"
+        android:paddingEnd="4dp"
+        android:textColor="#FFFFFF"
+        android:textSize="15sp" />
+
+    <Spinner
+        android:id="@+id/voiceCommandColor"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center_vertical"
+        android:layout_weight="1"
+        android:backgroundTint="#FFB3B3"
+        android:minHeight="48dp"
+        android:spinnerMode="dropdown" />
+
+    <EditText
+        android:id="@+id/voiceCommandNumber"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center_vertical"
+        android:layout_weight="0.62"
+        android:backgroundTint="#FFB3B3"
+        android:gravity="center"
+        android:hint="11–99"
+        android:inputType="number"
+        android:maxLength="2"
+        android:minHeight="48dp"
+        android:singleLine="true"
+        android:textColor="#FFFFFF"
+        android:textColorHint="#FFCDCD"
+        android:textSize="16sp" />
+</LinearLayout>

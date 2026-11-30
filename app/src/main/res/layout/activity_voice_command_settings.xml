@@ -14,158 +14,78 @@
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:layout_marginBottom="20dp"
+            android:gravity="center"
             android:text="SESLİ KOMUT AYARLARI"
             android:textColor="#FFFFFF"
             android:textSize="23sp"
-            android:textStyle="bold"
-            android:gravity="center"
-            android:layout_marginBottom="24dp" />
+            android:textStyle="bold" />
 
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="Aşağıdaki komutları kendine göre düzenleyebilirsin."
-            android:textColor="#DDDDDD"
-            android:textSize="15sp"
-            android:layout_marginBottom="22dp" />
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="ACİL DURUMU BAŞLAT"
-            android:textColor="#FF7777"
-            android:textStyle="bold"
-            android:textSize="16sp" />
-
-        <EditText
-            android:id="@+id/etRedStart"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:hint="Örn. kırmızı 41"
-            android:inputType="textCapSentences"
+            android:layout_marginBottom="16dp"
+            android:text="Her komut için bir renk ve 11–99 arası bir sayı seç. Dinleme açıkken komutunu kısa bir arayla iki kez söyle."
             android:textColor="#FFFFFF"
-            android:textColorHint="#CCCCCC"
-            android:backgroundTint="#FF7777"
-            android:layout_marginBottom="20dp" />
+            android:textSize="15sp" />
 
-        <TextView
+        <LinearLayout
+            android:id="@+id/voiceCommandTable"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="ACİL DURUMU İPTAL ET"
-            android:textColor="#FF7777"
-            android:textStyle="bold"
-            android:textSize="16sp" />
+            android:orientation="vertical">
 
-        <EditText
-            android:id="@+id/etRedStop"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:hint="Örn. kırmızı 42"
-            android:inputType="textCapSentences"
-            android:textColor="#FFFFFF"
-            android:textColorHint="#CCCCCC"
-            android:backgroundTint="#FF7777"
-            android:layout_marginBottom="20dp" />
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="#5D121A"
+                android:orientation="horizontal"
+                android:paddingVertical="8dp">
 
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="SİREN VE FLAŞI BAŞLAT"
-            android:textColor="#FF7777"
-            android:textStyle="bold"
-            android:textSize="16sp" />
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1.25"
+                    android:paddingStart="8dp"
+                    android:text="Komut"
+                    android:textColor="#FFB3B3"
+                    android:textStyle="bold" />
 
-        <EditText
-            android:id="@+id/etSirenStart"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:hint="Örn. siren aç"
-            android:inputType="textCapSentences"
-            android:textColor="#FFFFFF"
-            android:textColorHint="#CCCCCC"
-            android:backgroundTint="#FF7777"
-            android:layout_marginBottom="20dp" />
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="Renk"
+                    android:textColor="#FFB3B3"
+                    android:textStyle="bold" />
 
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="SİREN VE FLAŞI DURDUR"
-            android:textColor="#FF7777"
-            android:textStyle="bold"
-            android:textSize="16sp" />
-
-        <EditText
-            android:id="@+id/etSirenStop"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:hint="Örn. siren kapat"
-            android:inputType="textCapSentences"
-            android:textColor="#FFFFFF"
-            android:textColorHint="#CCCCCC"
-            android:backgroundTint="#FF7777"
-            android:layout_marginBottom="28dp" />
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="0.62"
+                    android:gravity="center"
+                    android:text="Sayı"
+                    android:textColor="#FFB3B3"
+                    android:textStyle="bold" />
+            </LinearLayout>
+        </LinearLayout>
 
         <Button
             android:id="@+id/btnSaveVoiceCommands"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:backgroundTint="#B3252C"
             android:text="KOMUTLARI KAYDET"
-            android:textColor="#FFFFFF"
-            android:backgroundTint="#D32F2F" />
-
-        <Button
-            android:id="@+id/btnMicrophoneContinuityTest"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:text="Ekran kapalı mikrofon testi"
-            android:textColor="#FFFFFF"
-            android:backgroundTint="#9B232B" />
-
-        <Button
-            android:id="@+id/btnCompareVoiceModels"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:text="Vosk ve Whisper testi"
-            android:textColor="#FFFFFF"
-            android:backgroundTint="#9B232B" />
-
-        <EditText
-            android:id="@+id/etSedaTestPhrase"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:inputType="text"
-            android:maxLength="80"
-            android:hint="Seda test şifresi (örn. meşe 51)"
-            android:textColor="#FFFFFF"
-            android:textColorHint="#CCCCCC" />
-
-        <Button
-            android:id="@+id/btnSedaTest"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:backgroundTint="#9B232B"
-            android:text="Seda ile şifreyi dene"
             android:textColor="#FFFFFF" />
-
-        <TextView
-            android:id="@+id/microphoneContinuityResult"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:accessibilityLiveRegion="polite"
-            android:textColor="#FFFFFF"
-            android:paddingTop="8dp" />
 
         <Button
             android:id="@+id/btnBackVoiceCommands"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="10dp"
+            android:backgroundTint="#424242"
             android:text="GERİ DÖN"
-            android:textColor="#FFFFFF"
-            android:backgroundTint="#424242" />
-
+            android:textColor="#FFFFFF" />
     </LinearLayout>
 </ScrollView>

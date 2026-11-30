@@ -22,65 +22,7 @@ jobs:
         with:
           gradle-version: '8.13'
 
-      - name: Download Turkish Vosk Model
-        run: |
-          set -e
-
-          MODEL_URL="https://alphacephei.com/vosk/models/vosk-model-small-tr-0.3.zip"
-          TEMP_DIR="/tmp/vosk-model-unpack"
-          MODEL_DIR="app/src/main/assets/model"
-
-          rm -rf "$TEMP_DIR" "$MODEL_DIR"
-          mkdir -p "$TEMP_DIR" app/src/main/assets
-
-          curl -fL --retry 3 "$MODEL_URL" \
-            -o /tmp/vosk-model.zip
-
-          unzip -q /tmp/vosk-model.zip -d "$TEMP_DIR"
-
-          SOURCE_MODEL="$TEMP_DIR/vosk-model-small-tr-0.3"
-
-          if [ ! -d "$SOURCE_MODEL" ]; then
-            echo "HATA: Türkçe model klasörü bulunamadı."
-            find "$TEMP_DIR" -maxdepth 3 -print
-            exit 1
-          fi
-
-          mv "$SOURCE_MODEL" "$MODEL_DIR"
-
-          echo "Vosk model dosyaları kontrol ediliyor..."
-
-          test -s "$MODEL_DIR/final.mdl"
-          test -s "$MODEL_DIR/HCLr.fst"
-          test -s "$MODEL_DIR/Gr.fst"
-          test -s "$MODEL_DIR/mfcc.conf"
-
-          printf '%s\n' 'vosk-model-small-tr-0.3' \
-            > "$MODEL_DIR/uuid"
-
-          test -s "$MODEL_DIR/uuid"
-
-          echo "Model dosyaları bulundu:"
-          ls -lh "$MODEL_DIR"
-
-          echo "Model kontrolü başarılı."
-
-      - name: Prepare Whisper comparison assets
-        run: |
-          set -euo pipefail
-          sdk_root="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          sdk_manager="$sdk_root/cmdline-tools/latest/bin/sdkmanager"
-          if [ ! -x "$sdk_manager" ]; then
-            echo "::error::Android SDK manager not found at $sdk_manager"
-            exit 1
-          fi
-          "$sdk_manager" --sdk_root="$sdk_root" --install "ndk;27.2.12479018" "cmake;3.22.1"
-          curl -fL --retry 3 https://raw.githubusercontent.com/ggml-org/whisper.cpp/a8d002cfd879315632a579e73f0148d06959de36/LICENSE -o app/src/main/assets/whisper-cpp-LICENSE.txt
-          model="app/src/main/assets/ggml-base-q5_1.bin"
-          curl -fL --retry 3 https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base-q5_1.bin -o "$model"
-          printf '%s  %s\n' '422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898' "$model" | sha256sum -c -
-
-      - name: Prepare Seda comparison assets
+      - name: Prepare Seda speech recognition assets
         run: |
           set -euo pipefail
           mkdir -p app/libs app/src/main/assets/seda

@@ -984,6 +984,13 @@ class MainActivity : AppCompatActivity() {
         startActivity(intent)
     }
 
+    private val voiceStatusListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { prefs, key ->
+        if (key == "is_voice_active" && !prefs.getBoolean(key, false)) {
+            updateWolfImage(false, false)
+            refreshReadinessPanel()
+        }
+    }
+
     private val badgeListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key?.startsWith("unread:") == true) refreshShieldCount()
     }
@@ -1024,6 +1031,7 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         UnseenActivity.prefs(this).registerOnSharedPreferenceChangeListener(badgeListener)
+        getSharedPreferences("AppSettings", MODE_PRIVATE).registerOnSharedPreferenceChangeListener(voiceStatusListener)
         refreshShieldCount()
         UnseenActivity.publish(this)
         val badgeSession = SecureSessionStore.getSessionId(this)
@@ -1056,6 +1064,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onPause() {
         UnseenActivity.prefs(this).unregisterOnSharedPreferenceChangeListener(badgeListener)
+        getSharedPreferences("AppSettings", MODE_PRIVATE).unregisterOnSharedPreferenceChangeListener(voiceStatusListener)
         sirenStripHandler.removeCallbacks(sirenStripRunnable)
         incomingEmergencyAlert.pause()
         super.onPause()
