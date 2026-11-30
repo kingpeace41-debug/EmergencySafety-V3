@@ -1,6 +1,9 @@
 package com.example.emergencysafety
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
 import android.graphics.Color
+import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -9,8 +12,10 @@ import android.webkit.WebViewClient
 import android.webkit.WebChromeClient
 import android.webkit.ConsoleMessage
 import android.util.Log
+import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -37,7 +42,20 @@ class EmergencyLocationMapActivity : AppCompatActivity() {
     private var ready = false
     private var busy = false
     private var active = true
-    private var lastUpdated: String? = null
+    private lateinit var openMapsButton: Button
+    private lateinit var shareButton: Button
+    private var latestLocation: LocationPoint? = null
+
+    private data class LocationPoint(val latitude: Double, val longitude: Double, val updatedAt: String) {
+        val mapsUri: Uri
+            get() = Uri.Builder()
+                .scheme("https")
+                .authority("www.google.com")
+                .path("/maps/search/")
+                .appendQueryParameter("api", "1")
+                .appendQueryParameter("query", "$latitude,$longitude")
+                .build()
+    }
     private var sessionId = ""
 
     private val poll: Runnable = object : Runnable {
@@ -88,7 +106,36 @@ class EmergencyLocationMapActivity : AppCompatActivity() {
         val command = "window.esUpdate && window.esUpdate($lat,$lon);"
         if (ready) map.evaluateJavascript(command, null)
         else map.tag = command
-        lastUpdated = updated
+        latestLocation = LocationPoint(lat, lon, updated)
+        openMapsButton.isEnabled = true
+        shareButton.isEnabled = true
+    }
+
+    private fun openGoogleMaps() {
+        val point = latestLocation ?: return
+        launchLocationAction(Intent(Intent.ACTION_VIEW, point.mapsUri))
+    }
+
+    private fun shareLocation() {
+        val point = latestLocation ?: return
+        val message = buildString {
+            append("EmergencySafety • Acil durum bildirimi için son alınan konum\n")
+            if (point.updatedAt.isNotBlank()) append("Konum zamanı: ${point.updatedAt}\n")
+            append("Koordinatlar: ${point.latitude}, ${point.longitude}\n")
+            append(point.mapsUri)
+        }
+        val share = Intent(Intent.ACTION_SEND)
+            .setType("text/plain")
+            .putExtra(Intent.EXTRA_TEXT, message)
+        launchLocationAction(Intent.createChooser(share, "Acil durum konumunu paylaş"))
+    }
+
+    private fun launchLocationAction(intent: Intent) {
+        try {
+            startActivity(intent)
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(this, "Bu işlem için uygun uygulama bulunamadı.", Toast.LENGTH_SHORT).show()
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -109,6 +156,24 @@ class EmergencyLocationMapActivity : AppCompatActivity() {
             textSize = 14f
         }
         layout.addView(status)
+        val actions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+        openMapsButton = Button(this).apply {
+            text = "Google Haritalar’da aç"
+            isAllCaps = false
+            isEnabled = false
+            setOnClickListener { openGoogleMaps() }
+        }
+        shareButton = Button(this).apply {
+            text = "Konumu paylaş"
+            isAllCaps = false
+            isEnabled = false
+            setOnClickListener { shareLocation() }
+        }
+        actions.addView(openMapsButton, LinearLayout.LayoutParams(0, -2, 1f))
+        actions.addView(shareButton, LinearLayout.LayoutParams(0, -2, 1f))
+        layout.addView(actions)
         map = WebView(this).apply {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = false
