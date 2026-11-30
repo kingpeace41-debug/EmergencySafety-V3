@@ -80,6 +80,22 @@ jobs:
           curl -fL --retry 3 https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base-q5_1.bin -o "$model"
           printf '%s  %s\n' '422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898' "$model" | sha256sum -c -
 
+      - name: Prepare Seda comparison assets
+        run: |
+          set -euo pipefail
+          mkdir -p app/libs app/src/main/assets/seda
+          aar="app/libs/sherpa-onnx-seda.aar"
+          curl -fL --retry 3 \
+            https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.13.3/sherpa-onnx-static-link-onnxruntime-1.13.3.aar -o "$aar"
+          printf '%s  %s\n' '9f065fe6f2cab09fd48eaa580097293e077637ad53a5e89c5c58a36509386ac7' "$aar" | sha256sum -c -
+          base="https://huggingface.co/atasoglu/seda-v0.1/resolve/5cbbda1b34bde5e3004e79b137dc3871587ea282"
+          for model in encoder.int8.onnx decoder.onnx joiner.int8.onnx tokens.txt lm/rnnlm.int8.onnx; do
+            curl -fL --retry 3 "$base/$model" -o "app/src/main/assets/seda/${model##*/}"
+          done
+          curl -fL --retry 3 https://raw.githubusercontent.com/k2-fsa/sherpa-onnx/v1.13.3/LICENSE \
+            -o app/src/main/assets/seda/sherpa-onnx-LICENSE.txt
+          curl -fL --retry 3 "$base/README.md" -o app/src/main/assets/seda/model-card.md
+
       - name: Prepare stable APK signing
         env:
           ES_KEYSTORE_BASE64: ${{ secrets.ES_KEYSTORE_BASE64 }}

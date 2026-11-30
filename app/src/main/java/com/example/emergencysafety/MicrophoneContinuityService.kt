@@ -25,6 +25,7 @@ class MicrophoneContinuityService : Service() {
         const val PREFS = "microphone_continuity_test"
         const val RESULT = "result"
         const val COMPARE = "compare_models"
+        const val SEDA_PHRASE = "seda_phrase"
         private const val CHANNEL = "microphone_continuity_test"
         private const val NOTIFICATION_ID = 6104
         private const val DURATION_MS = 120_000L
@@ -44,6 +45,7 @@ class MicrophoneContinuityService : Service() {
         }
 
         val compare = intent?.getBooleanExtra(COMPARE, false) == true
+        val phrase = intent?.getStringExtra(SEDA_PHRASE)
         val notifications = getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             notifications?.createNotificationChannel(
@@ -71,7 +73,13 @@ class MicrophoneContinuityService : Service() {
         running = true
         setStatus("Mikrofondan ilk ses verisi bekleniyor…")
         worker = Thread({
-            val result = measure(compare)
+            val result = try {
+                measure(compare, phrase)
+            } catch (_: LinkageError) {
+                "Seda motoru bu APK’da yüklenemedi."
+            } catch (error: Exception) {
+                "Test tamamlanamadı: ${error.javaClass.simpleName}."
+            }
             if (!stopped) preferences.edit().putString(RESULT, result).apply()
             stopSelf()
         }, "ES-microphone-test").apply { start() }
@@ -82,7 +90,7 @@ class MicrophoneContinuityService : Service() {
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(RESULT, message).apply()
     }
 
-    private fun measure(compare: Boolean): String {
+    private fun measure(compare: Boolean, phrase: String?): String {
         val power = getSystemService(PowerManager::class.java) ?: return "Test başarısız: ekran durumu okunamadı."
         val wakeLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "EmergencySafety:MicTest")
         var recorder: AudioRecord? = null
@@ -125,6 +133,14 @@ class MicrophoneContinuityService : Service() {
                 SystemClock.sleep(20)
             }
             if (!hasAudio) return "Mikrofondan ses verisi gelmedi. Mikrofon erişimini kontrol et."
+            if (phrase != null) {
+                val settings = getSharedPreferences("AppSettings", MODE_PRIVATE)
+                return SedaPhraseTest.measure(
+                    assets, input, power, phrase,
+                    stopped = { stopped || settings.getBoolean("is_voice_active", false) },
+                    status = ::setStatus
+                )
+            }
             setStatus(if (compare) "Mikrofon açık. Ekranı kilitle ve test cümleni söyle."
                 else "Mikrofon açık. Ekranı kilitle ve birkaç kez konuş.")
 

@@ -23,6 +23,7 @@ class VoiceCommandSettingsActivity : AppCompatActivity() {
         if (key == MicrophoneContinuityService.RESULT) showTestResult()
     }
     private var compareModels = false
+    private var sedaPhrase: String? = null
     private val requestTestPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) startMicrophoneTest()
         else setTestStatus("Mikrofon izni verilmedi. Test başlamadı.")
@@ -96,10 +97,23 @@ class VoiceCommandSettingsActivity : AppCompatActivity() {
 
         findViewById<Button>(R.id.btnMicrophoneContinuityTest).setOnClickListener {
             compareModels = false
+            sedaPhrase = null
             startMicrophoneTest()
         }
         findViewById<Button>(R.id.btnCompareVoiceModels).setOnClickListener {
             compareModels = true
+            sedaPhrase = null
+            startMicrophoneTest()
+        }
+
+        findViewById<Button>(R.id.btnSedaTest).setOnClickListener {
+            val phrase = findViewById<EditText>(R.id.etSedaTestPhrase).text.toString().trim()
+            if (!SedaPhraseMatcher.isValid(phrase)) {
+                setTestStatus("Bir kelime ve 10–99 arasında bir sayı yaz. Örnek: meşe 51.")
+                return@setOnClickListener
+            }
+            compareModels = false
+            sedaPhrase = phrase
             startMicrophoneTest()
         }
 
@@ -147,6 +161,7 @@ class VoiceCommandSettingsActivity : AppCompatActivity() {
         try {
             val intent = Intent(this, MicrophoneContinuityService::class.java)
                 .putExtra(MicrophoneContinuityService.COMPARE, compareModels)
+                .putExtra(MicrophoneContinuityService.SEDA_PHRASE, sedaPhrase)
             ContextCompat.startForegroundService(this, intent)
         } catch (_: IllegalStateException) {
             setTestStatus("Android mikrofon servisinin başlatılmasına izin vermedi. Bu ekran açıkken tekrar dene.")

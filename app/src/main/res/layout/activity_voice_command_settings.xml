@@ -131,6 +131,25 @@
             android:textColor="#FFFFFF"
             android:backgroundTint="#9B232B" />
 
+        <EditText
+            android:id="@+id/etSedaTestPhrase"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:inputType="text"
+            android:maxLength="80"
+            android:hint="Seda test şifresi (örn. meşe 51)"
+            android:textColor="#FFFFFF"
+            android:textColorHint="#CCCCCC" />
+
+        <Button
+            android:id="@+id/btnSedaTest"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:backgroundTint="#9B232B"
+            android:text="Seda ile şifreyi dene"
+            android:textColor="#FFFFFF" />
+
         <TextView
             android:id="@+id/microphoneContinuityResult"
             android:layout_width="match_parent"
