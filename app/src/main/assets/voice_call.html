@@ -1,7 +1,7 @@
 <!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; media-src blob:"><meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
 html,body { margin:0; width:100%; height:100%; background:#11110e; }
-#remote { width:100%; height:100%; object-fit:contain; }
+#remote { width:100%; height:100%; object-fit:contain; touch-action:manipulation; }
 #preview { position:absolute; right:12px; bottom:12px; width:28%; height:28%; object-fit:cover;
   border:1px solid #e8b837; border-radius:12px; transform:scaleX(-1); background:#201f1a; }
 nav {position:absolute; left:8px;bottom:8px;display:flex;gap:4px} button {border:1px solid #e8b837;border-radius:12px;background:#1f1e1a;color:#ffe4a0;padding:8px} [hidden]{display:none!important}
@@ -28,6 +28,7 @@ async function start(servers, offer, video) {
       preview.srcObject = local;
       document.getElementById("controls").hidden = false;
       cameraControls();
+      document.getElementById('remote').addEventListener('dblclick', toggleVideoFullscreen);
     }
     local.getTracks().forEach(t => pc.addTrack(t, local));
     stage = "negotiation";
@@ -51,6 +52,13 @@ async function start(servers, offer, video) {
     if (!/^a=candidate:/m.test(pc.localDescription.sdp)) throw new Error('no candidate');
     if (!stopped) CallBridge.description(pc.localDescription.type, pc.localDescription.sdp);
   } catch(e) { if (!stopped) CallBridge.state(stage + 'Failed'); }
+}
+function toggleVideoFullscreen(event) {
+  event.preventDefault();
+  if (!stopped) CallBridge.toggleVideoFullscreen();
+}
+function setCallFullscreen(fullscreen) {
+  document.getElementById('remote').style.objectFit = fullscreen ? 'cover' : 'contain';
 }
 function cameraControls() {
   const swap = document.getElementById('swap'), torch = document.getElementById('torch');

@@ -8,6 +8,9 @@ import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import io.ktor.client.request.get
 import io.ktor.client.statement.bodyAsText
 import kotlinx.coroutines.*
@@ -190,6 +193,7 @@ internal class ChatCall(private val activity: AppCompatActivity, private val sco
             val page = WebView(activity)
             web = page
             val callPage = origin + "/call/index.html"
+            var toggleFullscreen: (() -> Unit)? = null
             if (video) {
                 dialog?.dismiss()
                 val frame = android.widget.FrameLayout(activity)
@@ -202,6 +206,33 @@ internal class ChatCall(private val activity: AppCompatActivity, private val sco
                     .setOnCancelListener { end() }.show()
                 dialog?.getButton(AlertDialog.BUTTON_NEUTRAL)?.setOnClickListener { audio.choose() }
                 dialog?.setCanceledOnTouchOutside(false)
+                dialog?.window?.let { window ->
+                    val normalWidth = window.attributes.width
+                    val normalHeight = window.attributes.height
+                    val normalBackground = window.decorView.background
+                    val insets = WindowCompat.getInsetsController(window, window.decorView)
+                    val initialBehavior = insets.systemBarsBehavior
+                    var fullscreen = false
+                    toggleFullscreen = {
+                        fullscreen = !fullscreen
+                        page.layoutParams = android.widget.FrameLayout.LayoutParams(
+                            -1, if (fullscreen) -1 else height
+                        )
+                        if (fullscreen) {
+                            window.setBackgroundDrawableResource(android.R.color.black)
+                            window.setLayout(-1, -1)
+                            insets.systemBarsBehavior =
+                                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                            insets.hide(WindowInsetsCompat.Type.systemBars())
+                        } else {
+                            insets.show(WindowInsetsCompat.Type.systemBars())
+                            insets.systemBarsBehavior = initialBehavior
+                            window.setBackgroundDrawable(normalBackground)
+                            window.setLayout(normalWidth, normalHeight)
+                        }
+                        page.evaluateJavascript("setCallFullscreen(" + fullscreen + ")", null)
+                    }
+                }
             } else activity.findViewById<android.view.ViewGroup>(android.R.id.content).addView(page, 0, android.view.ViewGroup.LayoutParams(1, 1))
             page.importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO
             page.settings.javaScriptEnabled = true
@@ -210,6 +241,9 @@ internal class ChatCall(private val activity: AppCompatActivity, private val sco
             page.settings.allowContentAccess = false
             fun active() = web === page && id == call && current() == target
             page.addJavascriptInterface(object {
+                @JavascriptInterface fun toggleVideoFullscreen() = activity.runOnUiThread {
+                    if (active() && video) toggleFullscreen?.invoke()
+                }
                 @JavascriptInterface fun mediaNotice(kind: String) = activity.runOnUiThread {
                     if (active()) toast(if (kind == "torch") "Fener kullanılamadı." else "Kamera değiştirilemedi.")
                 }
