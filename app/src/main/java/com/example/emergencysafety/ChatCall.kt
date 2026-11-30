@@ -194,6 +194,15 @@ internal class ChatCall(private val activity: AppCompatActivity, private val sco
             web = page
             val callPage = origin + "/call/index.html"
             var toggleFullscreen: (() -> Unit)? = null
+            var fullscreen = false
+            fun updateVideoTitle() {
+                val title = when {
+                    fullscreen -> "Emergency Safety"
+                    phase == "connected" -> "Görüntülü arama"
+                    else -> "Görüntülü arama · Bağlanıyor…"
+                }
+                dialog?.setTitle(title)
+            }
             if (video) {
                 dialog?.dismiss()
                 val frame = android.widget.FrameLayout(activity)
@@ -212,9 +221,9 @@ internal class ChatCall(private val activity: AppCompatActivity, private val sco
                     val normalBackground = window.decorView.background
                     val insets = WindowCompat.getInsetsController(window, window.decorView)
                     val initialBehavior = insets.systemBarsBehavior
-                    var fullscreen = false
                     toggleFullscreen = {
                         fullscreen = !fullscreen
+                        updateVideoTitle()
                         page.layoutParams = android.widget.FrameLayout.LayoutParams(
                             -1, if (fullscreen) -1 else height
                         )
@@ -252,7 +261,7 @@ internal class ChatCall(private val activity: AppCompatActivity, private val sco
                 }
                 @JavascriptInterface fun state(value: String) = activity.runOnUiThread {
                     if (active()) when (value) {
-                        "connected" -> { report(true); phase = "connected"; timer?.cancel(); if (video) dialog?.setTitle("Görüntülü arama") else show("Ses bağlantısı kuruldu") }
+                        "connected" -> { report(true); phase = "connected"; timer?.cancel(); if (video) updateVideoTitle() else show("Ses bağlantısı kuruldu") }
                         "captureFailed" -> fail(if (video) "Kamera veya mikrofon açılamadı." else "Mikrofon açılamadı.")
                         "networkFailed" -> fail(if (ice.length() == 0) "Telefonlar arasında ağ yolu bulunamadı. TURN bilgisi alınamadı." else "Telefonlar arasında ses bağlantısı kurulamadı (ICE).")
                         "setupFailed" -> fail("Telefonda WebRTC başlatılamadı.")
