@@ -114,6 +114,23 @@
             android:backgroundTint="#D32F2F" />
 
         <Button
+            android:id="@+id/btnMicrophoneContinuityTest"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:text="Ekran kapalı mikrofon testi"
+            android:textColor="#FFFFFF"
+            android:backgroundTint="#9B232B" />
+
+        <TextView
+            android:id="@+id/microphoneContinuityResult"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:accessibilityLiveRegion="polite"
+            android:textColor="#FFFFFF"
+            android:paddingTop="8dp" />
+
+        <Button
             android:id="@+id/btnBackVoiceCommands"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

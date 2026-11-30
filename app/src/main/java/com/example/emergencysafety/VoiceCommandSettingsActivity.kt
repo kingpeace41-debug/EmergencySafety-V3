@@ -1,14 +1,31 @@
 package com.example.emergencysafety
 
+import android.Manifest
+import android.content.Intent
+import android.content.SharedPreferences
+import android.content.pm.PackageManager
 import android.os.Bundle
 import android.widget.Button
 import android.widget.EditText
+import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.appcompat.app.AppCompatActivity
 
 class VoiceCommandSettingsActivity : AppCompatActivity() {
 
     private val prefsName = "VoiceCommandSettings"
+    private val testPreferences by lazy {
+        getSharedPreferences(MicrophoneContinuityService.PREFS, MODE_PRIVATE)
+    }
+    private val testListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == MicrophoneContinuityService.RESULT) showTestResult()
+    }
+    private val requestTestPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) startMicrophoneTest()
+        else Toast.makeText(this, "Mikrofon izni verilmedi.", Toast.LENGTH_SHORT).show()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -76,8 +93,46 @@ class VoiceCommandSettingsActivity : AppCompatActivity() {
             ).show()
         }
 
+        findViewById<Button>(R.id.btnMicrophoneContinuityTest).setOnClickListener {
+            startMicrophoneTest()
+        }
+
         findViewById<Button>(R.id.btnBackVoiceCommands).setOnClickListener {
             finish()
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        testPreferences.registerOnSharedPreferenceChangeListener(testListener)
+        showTestResult()
+    }
+
+    override fun onStop() {
+        testPreferences.unregisterOnSharedPreferenceChangeListener(testListener)
+        super.onStop()
+    }
+
+    private fun showTestResult() {
+        findViewById<TextView>(R.id.microphoneContinuityResult).text =
+            testPreferences.getString(MicrophoneContinuityService.RESULT, "").orEmpty()
+    }
+
+    private fun startMicrophoneTest() {
+        if (getSharedPreferences("AppSettings", MODE_PRIVATE).getBoolean("is_voice_active", false)) {
+            Toast.makeText(this, "Test için önce acil durum dinlemesini durdur.", Toast.LENGTH_LONG).show()
+            return
+        }
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestTestPermission.launch(Manifest.permission.RECORD_AUDIO)
+            return
+        }
+        try {
+            ContextCompat.startForegroundService(this, Intent(this, MicrophoneContinuityService::class.java))
+        } catch (_: IllegalStateException) {
+            Toast.makeText(this, "Mikrofon testi başlatılamadı.", Toast.LENGTH_LONG).show()
+        } catch (_: SecurityException) {
+            Toast.makeText(this, "Mikrofon testi için erişim sağlanamadı.", Toast.LENGTH_LONG).show()
         }
     }
 }
