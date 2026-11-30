@@ -19,6 +19,9 @@ import kotlin.math.log10
 class MicrophoneContinuityService : Service() {
 
     companion object {
+        @Volatile var running = false
+            private set
+
         const val PREFS = "microphone_continuity_test"
         const val RESULT = "result"
         const val COMPARE = "compare_models"
@@ -53,19 +56,30 @@ class MicrophoneContinuityService : Service() {
             .setSmallIcon(R.drawable.ic_app_logo)
             .setOngoing(true)
             .build()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
+        } catch (error: RuntimeException) {
+            setStatus("Mikrofon servisi açılamadı (${error.javaClass.simpleName}).")
+            stopSelf()
+            return START_NOT_STICKY
         }
 
-        preferences.edit().putString(RESULT, "Test başladı. Ekranı kilitle ve birkaç kez konuş.").apply()
+        running = true
+        setStatus("Mikrofondan ilk ses verisi bekleniyor…")
         worker = Thread({
             val result = measure(compare)
             if (!stopped) preferences.edit().putString(RESULT, result).apply()
             stopSelf()
         }, "ES-microphone-test").apply { start() }
         return START_NOT_STICKY
+    }
+
+    private fun setStatus(message: String) {
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(RESULT, message).apply()
     }
 
     private fun measure(compare: Boolean): String {
@@ -92,6 +106,27 @@ class MicrophoneContinuityService : Service() {
             if (input.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
                 return "Test başarısız: mikrofon okumaya başlamadı."
             }
+
+            val probe = ShortArray(SAMPLE_RATE / 10)
+            val probeDeadline = SystemClock.elapsedRealtime() + 5_000L
+            var hasAudio = false
+            while (!stopped && SystemClock.elapsedRealtime() < probeDeadline) {
+                val count = input.read(probe, 0, probe.size, AudioRecord.READ_NON_BLOCKING)
+                if (count < 0) return "Test kesildi: mikrofon okuma hatası ($count)."
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+                    input.activeRecordingConfiguration?.isClientSilenced == true
+                ) {
+                    return "Android bu testin mikrofon girişini susturdu."
+                }
+                if ((0 until count).any { probe[it] != 0.toShort() }) {
+                    hasAudio = true
+                    break
+                }
+                SystemClock.sleep(20)
+            }
+            if (!hasAudio) return "Mikrofondan ses verisi gelmedi. Mikrofon erişimini kontrol et."
+            setStatus(if (compare) "Mikrofon açık. Ekranı kilitle ve test cümleni söyle."
+                else "Mikrofon açık. Ekranı kilitle ve birkaç kez konuş.")
 
             if (compare) return compareModels(input, power)
 
@@ -175,11 +210,13 @@ class MicrophoneContinuityService : Service() {
         }
         if (filled != samples.size || stopped) return "Ekran kapalıyken 8 saniyelik ses alınamadı."
         input.stop()
+        setStatus("Ses alındı. Vosk ve Whisper karşılaştırılıyor…")
         return VoiceRecognitionComparison.run(this, samples)
     }
 
     override fun onDestroy() {
         stopped = true
+        if (worker != null) running = false
         super.onDestroy()
     }
 

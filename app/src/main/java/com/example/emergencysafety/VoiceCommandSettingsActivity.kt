@@ -25,7 +25,7 @@ class VoiceCommandSettingsActivity : AppCompatActivity() {
     private var compareModels = false
     private val requestTestPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) startMicrophoneTest()
-        else Toast.makeText(this, "Mikrofon izni verilmedi.", Toast.LENGTH_SHORT).show()
+        else setTestStatus("Mikrofon izni verilmedi. Test başlamadı.")
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -124,23 +124,34 @@ class VoiceCommandSettingsActivity : AppCompatActivity() {
             testPreferences.getString(MicrophoneContinuityService.RESULT, "").orEmpty()
     }
 
+    private fun setTestStatus(message: String) {
+        testPreferences.edit().putString(MicrophoneContinuityService.RESULT, message).apply()
+        showTestResult()
+    }
+
     private fun startMicrophoneTest() {
+        if (MicrophoneContinuityService.running) {
+            showTestResult()
+            return
+        }
         if (getSharedPreferences("AppSettings", MODE_PRIVATE).getBoolean("is_voice_active", false)) {
-            Toast.makeText(this, "Test için önce acil durum dinlemesini durdur.", Toast.LENGTH_LONG).show()
+            setTestStatus("Test başlamadı. Ana ekrandan acil durum dinlemesini kapat ve tekrar dene.")
             return
         }
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            setTestStatus("Test için mikrofon izni bekleniyor.")
             requestTestPermission.launch(Manifest.permission.RECORD_AUDIO)
             return
         }
+        setTestStatus("Mikrofon servisi başlatılıyor…")
         try {
             val intent = Intent(this, MicrophoneContinuityService::class.java)
                 .putExtra(MicrophoneContinuityService.COMPARE, compareModels)
             ContextCompat.startForegroundService(this, intent)
         } catch (_: IllegalStateException) {
-            Toast.makeText(this, "Mikrofon testi başlatılamadı.", Toast.LENGTH_LONG).show()
+            setTestStatus("Android mikrofon servisinin başlatılmasına izin vermedi. Bu ekran açıkken tekrar dene.")
         } catch (_: SecurityException) {
-            Toast.makeText(this, "Mikrofon testi için erişim sağlanamadı.", Toast.LENGTH_LONG).show()
+            setTestStatus("Mikrofon erişimi reddedildi. Emergency Safety mikrofon iznini kontrol et.")
         }
     }
 }
