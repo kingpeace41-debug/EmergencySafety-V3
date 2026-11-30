@@ -186,7 +186,7 @@ internal class ChatCall(private val activity: AppCompatActivity, private val sco
                 try { iceServers() } catch (e: CancellationException) { throw e } catch (_: Exception) { JSONArray() }
             }
             if (call != id || target != current()) return@launch
-            audio.start()
+            audio.start(video)
             val page = WebView(activity)
             web = page
             val callPage = origin + "/call/index.html"

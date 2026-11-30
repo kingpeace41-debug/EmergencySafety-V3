@@ -5,6 +5,7 @@ import android.content.Context
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.Build
+import android.os.PowerManager
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.activity.result.contract.ActivityResultContracts
@@ -14,6 +15,8 @@ import android.content.pm.PackageManager
 @Suppress("DEPRECATION")
 internal class CallAudio(private val activity: AppCompatActivity) {
     private val audio by lazy { activity.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
+    private var proximityLock: PowerManager.WakeLock? = null
+    private var voiceCall = false
     private var previousMode: Int? = null
     private var previousSpeaker = false
     private var previousSco = false
@@ -21,9 +24,10 @@ internal class CallAudio(private val activity: AppCompatActivity) {
     private val permission = activity.registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         if (ok && previousMode != null) route(2)
     }
-    fun start() {
+    fun start(video: Boolean) {
         if (previousMode != null) return
         previousMode = audio.mode
+        voiceCall = !video
         runCatching {
             if (Build.VERSION.SDK_INT >= 31) previousDevice = audio.communicationDevice
             else {
@@ -31,7 +35,7 @@ internal class CallAudio(private val activity: AppCompatActivity) {
                 previousSco = audio.isBluetoothScoOn
             }
             audio.mode = AudioManager.MODE_IN_COMMUNICATION
-            route(0)
+            route(if (video) 1 else 0)
         }.onFailure { Toast.makeText(activity, "Sistem ses çıkışı kullanılıyor.", Toast.LENGTH_SHORT).show() }
     }
     fun choose() {
@@ -70,9 +74,33 @@ internal class CallAudio(private val activity: AppCompatActivity) {
                 true
             }
         }.getOrDefault(false)
-        if (!ok) Toast.makeText(activity, "Seçilen ses çıkışı kullanılamıyor.", Toast.LENGTH_SHORT).show()
+        if (ok) {
+            updateProximityScreen(voiceCall && i == 0)
+        } else {
+            Toast.makeText(activity, "Seçilen ses çıkışı kullanılamıyor.", Toast.LENGTH_SHORT).show()
+        }
     }
+    private fun updateProximityScreen(enabled: Boolean) {
+        if (!enabled) {
+            proximityLock?.let { if (it.isHeld) it.release() }
+            proximityLock = null
+            return
+        }
+        if (proximityLock?.isHeld == true) return
+        val power = activity.getSystemService(PowerManager::class.java) ?: return
+        if (!power.isWakeLockLevelSupported(PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK)) return
+
+        proximityLock = runCatching {
+            power.newWakeLock(PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK, "EmergencySafety:CallProximity").apply {
+                setReferenceCounted(false)
+                acquire()
+            }
+        }.getOrNull()
+    }
+
     fun close() {
+        updateProximityScreen(false)
+        voiceCall = false
         val mode = previousMode ?: return
         previousMode = null
         try {
