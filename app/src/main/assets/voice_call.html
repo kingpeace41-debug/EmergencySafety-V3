@@ -57,7 +57,7 @@ function cameraControls() {
   let rear = local.getVideoTracks()[0].getSettings().facingMode === 'environment';
   function render() {
     const track = local.getVideoTracks()[0];
-    torch.hidden = !rear || !track.getCapabilities?.().torch;
+    torch.hidden = !rear || track.readyState !== 'live' || !track.getCapabilities?.().torch;
     torch.textContent = track.getSettings().torch ? 'Feneri kapat' : 'Feneri aç';
     document.getElementById('preview').style.transform = rear ? 'none' : 'scaleX(-1)';
   }
@@ -68,24 +68,50 @@ function cameraControls() {
       render();
     } catch { CallBridge.mediaNotice('torch'); }
   };
-  swap.onclick = async () => {
-    const old = local.getVideoTracks()[0], sender = pc.getSenders().find(s => s.track === old);
-    swap.disabled = true;
-    let next;
+  async function attachCamera(sender, old, constraints) {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: false, video: {width: {ideal: 640}, height: {ideal: 480}, ...constraints}
+    });
+    const track = stream.getVideoTracks()[0];
     try {
-      const facing = rear ? 'user' : 'environment';
-      try {
-        await old.applyConstraints({facingMode:{exact:facing}});
-        if (old.getSettings().facingMode === facing) { rear = !rear; render(); return; }
-      } catch { /* Some devices require a replacement track. */ }
-      const stream = await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{exact:facing}}});
-      next = stream.getVideoTracks()[0];
-      await sender.replaceTrack(next);
-      local.removeTrack(old); old.stop(); local.addTrack(next);
-      document.getElementById('preview').srcObject = local;
-      rear = !rear; render();
-    } catch { if (next && !local.getTracks().includes(next)) next.stop(); CallBridge.mediaNotice('camera'); }
-    finally { swap.disabled = false; }
+      if (stopped) return;
+      await sender.replaceTrack(track);
+      if (stopped) return;
+      local.removeTrack(old);
+      local.addTrack(track);
+    } finally {
+      if (stopped || !local.getVideoTracks().includes(track)) track.stop();
+    }
+  }
+
+  swap.onclick = async () => {
+    const old = local.getVideoTracks()[0];
+    const sender = pc.getSenders().find(item => item.track === old);
+    if (!sender || stopped) return;
+    const previous = old.getSettings();
+    const facing = rear ? 'user' : 'environment';
+    swap.disabled = true;
+    torch.hidden = true;
+    // Some Android devices can only open one camera at a time.
+    old.stop();
+    try {
+      await attachCamera(sender, old, {facingMode: {exact: facing}});
+      if (!stopped) rear = facing === 'environment';
+    } catch {
+      if (!stopped) {
+        try {
+          const restore = previous.deviceId ? {deviceId: {exact: previous.deviceId}} :
+            {facingMode: {exact: rear ? 'environment' : 'user'}};
+          await attachCamera(sender, old, restore);
+        } catch { /* Keep audio active if the previous camera is also unavailable. */ }
+        if (!stopped) CallBridge.mediaNotice('camera');
+      }
+    } finally {
+      if (!stopped) {
+        render();
+        swap.disabled = false;
+      }
+    }
   };
   render();
 }
