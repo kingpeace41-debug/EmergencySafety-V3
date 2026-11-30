@@ -16,6 +16,7 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -44,6 +45,10 @@ class EmergencyLocationMapActivity : AppCompatActivity() {
     private var active = true
     private lateinit var openMapsButton: Button
     private lateinit var shareButton: Button
+    private lateinit var liveShareButton: Button
+    private lateinit var revokeButton: Button
+    private var canShareLiveLocation = false
+    private var shareRequestRunning = false
     private var latestLocation: LocationPoint? = null
 
     private data class LocationPoint(val latitude: Double, val longitude: Double, val updatedAt: String) {
@@ -71,6 +76,8 @@ class EmergencyLocationMapActivity : AppCompatActivity() {
                     }
                     if (!active) return@launch
                     if (!result.success || result.data == null) {
+                        canShareLiveLocation = false
+                        updateShareButtons()
                         status.text = "Konum sorgulanamadi: ${result.message}"
                         // Network failures should not permanently disable tracking.
                         if (result.message.contains("sona erdi", true) ||
@@ -79,6 +86,8 @@ class EmergencyLocationMapActivity : AppCompatActivity() {
                         }
                         return@launch
                     }
+                    canShareLiveLocation = true
+                    updateShareButtons()
                     showLocation(result.data)
                 } catch (_: Exception) {
                     if (active) status.text = "Konum baglantisi bekleniyor..."
@@ -130,6 +139,71 @@ class EmergencyLocationMapActivity : AppCompatActivity() {
         launchLocationAction(Intent.createChooser(share, "Acil durum konumunu paylaş"))
     }
 
+    private fun updateShareButtons() {
+        liveShareButton.isEnabled = canShareLiveLocation && !shareRequestRunning
+        revokeButton.isEnabled = canShareLiveLocation && !shareRequestRunning
+    }
+
+    private fun confirmLiveShare() {
+        AlertDialog.Builder(this)
+            .setTitle("Canlı konumu paylaş")
+            .setMessage("Bağlantıyı alan herkes, oturum bitene veya bağlantı iptal edilene kadar güncel konumu görebilir. Bağlantıyı kolluk güçlerine veya seçtiğin kişiye iletebilirsin.")
+            .setNegativeButton("Vazgeç", null)
+            .setPositiveButton("Bağlantı oluştur") { _, _ ->
+                runShareRequest(
+                    request = { ConnectionApi.createEmergencyLocationShare(applicationContext, sessionId) },
+                    onSuccess = { url ->
+                        val share = Intent(Intent.ACTION_SEND).setType("text/plain")
+                            .putExtra(Intent.EXTRA_TEXT, "EmergencySafety • Canlı acil durum konumu\n$url")
+                        launchLocationAction(Intent.createChooser(share, "Canlı konumu paylaş"))
+                    }
+                )
+            }
+            .show()
+    }
+
+    private fun confirmRevocation() {
+        AlertDialog.Builder(this)
+            .setTitle("Canlı bağlantıları iptal et")
+            .setMessage("Bu oturum için oluşturduğun tüm canlı bağlantılar kapanır. Oturum sahibiysen bu oturumun tüm canlı bağlantıları kapanır.")
+            .setNegativeButton("Vazgeç", null)
+            .setPositiveButton("İptal et") { _, _ ->
+                runShareRequest(
+                    request = { ConnectionApi.revokeEmergencyLocationShares(applicationContext, sessionId) },
+                    onSuccess = { count ->
+                        val message = if (count == 0) "Açık canlı bağlantı bulunamadı."
+                            else "Canlı konum bağlantıları iptal edildi."
+                        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+                    }
+                )
+            }
+            .show()
+    }
+
+    private fun <T : Any> runShareRequest(
+        request: () -> ConnectionApiResult<T>,
+        onSuccess: (T) -> Unit
+    ) {
+        if (!canShareLiveLocation || shareRequestRunning) return
+        shareRequestRunning = true
+        updateShareButtons()
+        scope.launch {
+            try {
+                val result = withContext(Dispatchers.IO) { request() }
+                val data = result.data
+                if (result.success && data != null) onSuccess(data)
+                else Toast.makeText(this@EmergencyLocationMapActivity, result.message, Toast.LENGTH_LONG).show()
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                Toast.makeText(this@EmergencyLocationMapActivity, "Canlı bağlantı işlemi tamamlanamadı.", Toast.LENGTH_LONG).show()
+            } finally {
+                shareRequestRunning = false
+                updateShareButtons()
+            }
+        }
+    }
+
     private fun launchLocationAction(intent: Intent) {
         try {
             startActivity(intent)
@@ -166,7 +240,7 @@ class EmergencyLocationMapActivity : AppCompatActivity() {
             setOnClickListener { openGoogleMaps() }
         }
         shareButton = Button(this).apply {
-            text = "Konumu paylaş"
+            text = "Son noktayı paylaş"
             isAllCaps = false
             isEnabled = false
             setOnClickListener { shareLocation() }
@@ -174,6 +248,22 @@ class EmergencyLocationMapActivity : AppCompatActivity() {
         actions.addView(openMapsButton, LinearLayout.LayoutParams(0, -2, 1f))
         actions.addView(shareButton, LinearLayout.LayoutParams(0, -2, 1f))
         layout.addView(actions)
+        val liveActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        liveShareButton = Button(this).apply {
+            text = "Canlı bağlantıyı paylaş"
+            isAllCaps = false
+            isEnabled = false
+            setOnClickListener { confirmLiveShare() }
+        }
+        revokeButton = Button(this).apply {
+            text = "Canlı bağlantıları iptal et"
+            isAllCaps = false
+            isEnabled = false
+            setOnClickListener { confirmRevocation() }
+        }
+        liveActions.addView(liveShareButton, LinearLayout.LayoutParams(0, -2, 1f))
+        liveActions.addView(revokeButton, LinearLayout.LayoutParams(0, -2, 1f))
+        layout.addView(liveActions)
         map = WebView(this).apply {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = false

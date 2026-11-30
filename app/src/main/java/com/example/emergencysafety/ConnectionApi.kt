@@ -783,6 +783,24 @@ internal object ConnectionApi {
         )
     }
 
+    fun createEmergencyLocationShare(context: Context, sessionId: String): ConnectionApiResult<String> {
+        val result = request(context, "/emergency-location/$sessionId/share", "POST", JSONObject())
+        if (!result.optBoolean("success")) return failure(result)
+
+        val url = result.optString("url")
+        val expected = Regex(Regex.escape("$API_BASE_URL/emergency-location/share#") + "[A-Za-z0-9_-]{43}")
+        if (!expected.matches(url)) {
+            return ConnectionApiResult(false, "Geçerli bir canlı konum bağlantısı alınamadı.")
+        }
+        return ConnectionApiResult(true, "Canlı konum bağlantısı hazır.", url)
+    }
+
+    fun revokeEmergencyLocationShares(context: Context, sessionId: String): ConnectionApiResult<Int> {
+        val result = request(context, "/emergency-location/$sessionId/share", "DELETE")
+        if (!result.optBoolean("success")) return failure(result)
+        return ConnectionApiResult(true, "Canlı konum bağlantıları iptal edildi.", result.optInt("revoked"))
+    }
+
     fun getEmergencyLocation(
         context: Context,
         sessionId: String
