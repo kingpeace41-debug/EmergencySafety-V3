@@ -122,6 +122,15 @@
             android:textColor="#FFFFFF"
             android:backgroundTint="#9B232B" />
 
+        <Button
+            android:id="@+id/btnCompareVoiceModels"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:text="Vosk ve Whisper testi"
+            android:textColor="#FFFFFF"
+            android:backgroundTint="#9B232B" />
+
         <TextView
             android:id="@+id/microphoneContinuityResult"
             android:layout_width="match_parent"

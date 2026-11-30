@@ -65,6 +65,15 @@ jobs:
 
           echo "Model kontrolü başarılı."
 
+      - name: Prepare Whisper comparison assets
+        run: |
+          set -euo pipefail
+          sdkmanager "ndk;27.2.12479018" "cmake;3.22.1"
+          curl -fL --retry 3 https://raw.githubusercontent.com/ggml-org/whisper.cpp/a8d002cfd879315632a579e73f0148d06959de36/LICENSE -o app/src/main/assets/whisper-cpp-LICENSE.txt
+          model="app/src/main/assets/ggml-base-q5_1.bin"
+          curl -fL --retry 3 https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base-q5_1.bin -o "$model"
+          printf '%s  %s\n' '422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898' "$model" | sha256sum -c -
+
       - name: Prepare stable APK signing
         env:
           ES_KEYSTORE_BASE64: ${{ secrets.ES_KEYSTORE_BASE64 }}

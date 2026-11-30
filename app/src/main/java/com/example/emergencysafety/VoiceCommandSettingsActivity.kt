@@ -22,6 +22,7 @@ class VoiceCommandSettingsActivity : AppCompatActivity() {
     private val testListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == MicrophoneContinuityService.RESULT) showTestResult()
     }
+    private var compareModels = false
     private val requestTestPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) startMicrophoneTest()
         else Toast.makeText(this, "Mikrofon izni verilmedi.", Toast.LENGTH_SHORT).show()
@@ -94,6 +95,11 @@ class VoiceCommandSettingsActivity : AppCompatActivity() {
         }
 
         findViewById<Button>(R.id.btnMicrophoneContinuityTest).setOnClickListener {
+            compareModels = false
+            startMicrophoneTest()
+        }
+        findViewById<Button>(R.id.btnCompareVoiceModels).setOnClickListener {
+            compareModels = true
             startMicrophoneTest()
         }
 
@@ -128,7 +134,9 @@ class VoiceCommandSettingsActivity : AppCompatActivity() {
             return
         }
         try {
-            ContextCompat.startForegroundService(this, Intent(this, MicrophoneContinuityService::class.java))
+            val intent = Intent(this, MicrophoneContinuityService::class.java)
+                .putExtra(MicrophoneContinuityService.COMPARE, compareModels)
+            ContextCompat.startForegroundService(this, intent)
         } catch (_: IllegalStateException) {
             Toast.makeText(this, "Mikrofon testi başlatılamadı.", Toast.LENGTH_LONG).show()
         } catch (_: SecurityException) {

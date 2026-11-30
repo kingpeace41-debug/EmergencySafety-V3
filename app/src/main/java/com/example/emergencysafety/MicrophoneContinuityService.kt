@@ -21,6 +21,7 @@ class MicrophoneContinuityService : Service() {
     companion object {
         const val PREFS = "microphone_continuity_test"
         const val RESULT = "result"
+        const val COMPARE = "compare_models"
         private const val CHANNEL = "microphone_continuity_test"
         private const val NOTIFICATION_ID = 6104
         private const val DURATION_MS = 120_000L
@@ -39,6 +40,7 @@ class MicrophoneContinuityService : Service() {
             return START_NOT_STICKY
         }
 
+        val compare = intent?.getBooleanExtra(COMPARE, false) == true
         val notifications = getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             notifications?.createNotificationChannel(
@@ -47,7 +49,7 @@ class MicrophoneContinuityService : Service() {
         }
         val notification = NotificationCompat.Builder(this, CHANNEL)
             .setContentTitle("Emergency Safety · Mikrofon testi")
-            .setContentText("Ekranı kilitleyebilirsin. Test iki dakika sürer.")
+            .setContentText(if (compare) "Ekranı kilitle ve test cümleni söyle." else "Ekranı kilitleyebilirsin. Test iki dakika sürer.")
             .setSmallIcon(R.drawable.ic_app_logo)
             .setOngoing(true)
             .build()
@@ -59,14 +61,14 @@ class MicrophoneContinuityService : Service() {
 
         preferences.edit().putString(RESULT, "Test başladı. Ekranı kilitle ve birkaç kez konuş.").apply()
         worker = Thread({
-            val result = measure()
+            val result = measure(compare)
             if (!stopped) preferences.edit().putString(RESULT, result).apply()
             stopSelf()
         }, "ES-microphone-test").apply { start() }
         return START_NOT_STICKY
     }
 
-    private fun measure(): String {
+    private fun measure(compare: Boolean): String {
         val power = getSystemService(PowerManager::class.java) ?: return "Test başarısız: ekran durumu okunamadı."
         val wakeLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "EmergencySafety:MicTest")
         var recorder: AudioRecord? = null
@@ -90,6 +92,8 @@ class MicrophoneContinuityService : Service() {
             if (input.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
                 return "Test başarısız: mikrofon okumaya başlamadı."
             }
+
+            if (compare) return compareModels(input, power)
 
             val buffer = ShortArray(SAMPLE_RATE / 10)
             val deadline = SystemClock.elapsedRealtime() + DURATION_MS
@@ -145,6 +149,33 @@ class MicrophoneContinuityService : Service() {
             }
             if (wakeLock.isHeld) wakeLock.release()
         }
+    }
+
+    private fun compareModels(input: AudioRecord, power: PowerManager): String {
+        val samples = ShortArray(8 * SAMPLE_RATE)
+        val frame = ShortArray(SAMPLE_RATE / 10)
+        val deadline = SystemClock.elapsedRealtime() + 30_000L
+        val preferences = getSharedPreferences("AppSettings", MODE_PRIVATE)
+        var filled = 0
+        while (!stopped && SystemClock.elapsedRealtime() < deadline && filled < samples.size) {
+            if (preferences.getBoolean("is_voice_active", false)) return "Acil durum dinlemesi açıldığı için test durdu."
+            val count = input.read(frame, 0, frame.size, AudioRecord.READ_NON_BLOCKING)
+            if (count < 0) return "Karşılaştırma kesildi: mikrofon okuma hatası ($count)."
+            if (count == 0) {
+                SystemClock.sleep(20)
+                continue
+            }
+            if (power.isInteractive) {
+                if (filled > 0) return "Ekran erken açıldı. Kilitledikten sonra en az 8 saniye bekle."
+                continue
+            }
+            val copied = minOf(count, samples.size - filled)
+            frame.copyInto(samples, filled, 0, copied)
+            filled += copied
+        }
+        if (filled != samples.size || stopped) return "Ekran kapalıyken 8 saniyelik ses alınamadı."
+        input.stop()
+        return VoiceRecognitionComparison.run(this, samples)
     }
 
     override fun onDestroy() {
