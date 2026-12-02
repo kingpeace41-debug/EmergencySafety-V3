@@ -949,7 +949,7 @@ class MainActivity : AppCompatActivity() {
                     try {
                         try {
                             MatrixSyncManager.stop(previousSession)
-                        } finally {
+                       } finally {
                             MatrixClientManager.close(previousSession)
                         }
                     } catch (error: CancellationException) {
@@ -970,7 +970,7 @@ class MainActivity : AppCompatActivity() {
 
                 if (!accountCleared) {
                     Toast.makeText(
-                        this,
+                        this@MainActivity,
                         "Hesap bilgileri temizlenemedi. Tekrar dene.",
                         Toast.LENGTH_LONG
                     ).show()
@@ -982,7 +982,7 @@ class MainActivity : AppCompatActivity() {
                 MatrixSession.deviceId = null
 
                 val intent = Intent(
-                    this,
+                    this@MainActivity,
                     AuthActivity::class.java
                 ).apply {
                     flags = Intent.FLAG_ACTIVITY_NEW_TASK or
@@ -996,11 +996,11 @@ class MainActivity : AppCompatActivity() {
                 throw error
             } catch (e: Exception) {
                 Toast.makeText(
-                    this,
+                    this@MainActivity,
                     "Çıkış sırasında bir hata oluştu. Tekrar dene.",
                     Toast.LENGTH_LONG
                 ).show()
-             } finally {
+            } finally {
                 logoutInProgress = false
             }
         }
