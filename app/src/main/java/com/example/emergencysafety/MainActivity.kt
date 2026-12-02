@@ -1260,7 +1260,7 @@ class MainActivity : AppCompatActivity() {
 
             ÖNEMLİ GÜVENLİK UYARISI
 
-            Siren tek başına yetkililere konum veya yardım çağrısı göndermez. Sesle acil durum başlatıldığında seçtiğiniz kişilere mesaj ve canlı konum gönderilir. Kırmızı menüde ses ve fotoğraf için onay verdiysen mesajdan bir dakika sonra 30 saniyelik ses kaydı başlar. Kamera izni varsa ön ve arka kameradan birer fotoğraf alınır. Kayıtlar ve fotoğraflar şifreli sohbetten gönderilir. Protokol bitene kadar işlem beş dakikada bir tekrarlanır.
+            Siren tek başına yetkililere konum veya yardım çağrısı göndermez. Sesle acil durum başlatıldığında seçtiğiniz kişilere mesaj ve canlı konum gönderilir. Sesli Komut Ayarları’nda ses ve fotoğraf için onay verdiysen mesajdan bir dakika sonra 30 saniyelik ses kaydı başlar. Kamera izni varsa ön ve arka kameradan birer fotoğraf alınır. Kayıtlar ve fotoğraflar şifreli sohbetten gönderilir. Protokol bitene kadar işlem beş dakikada bir tekrarlanır.
 
             Uygulama resmî acil yardım hizmetlerinin yerine geçmez ve yardımın ulaşacağını garanti etmez. Hayati tehlike durumunda Türkiye'de 112 Acil Çağrı Merkezi'ni arayın.
         """.trimIndent()

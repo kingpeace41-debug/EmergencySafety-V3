@@ -40,7 +40,7 @@ internal val emergencySafetyGuide = listOf(
     GuideSection(
         "Kırmızı menü · Acil durum ayarları",
         """
-        Ana sayfadaki kırmızı kalkana dokun. Menüde üstten alta sırasıyla rehber ve mesaj ayarları, sesli komut ayarları, acil durumda ses ve fotoğraf, güvenli alan belirleme ve manuel acil durum protokolü bulunur.
+        Ana sayfadaki kırmızı kalkana dokun. Menüde üstten alta sırasıyla rehber ve mesaj ayarları, sesli komut ayarları, güvenli alan belirleme ve manuel acil durum protokolü bulunur.
         """.trimIndent(),
         R.drawable.kirmizi_1
     ),
@@ -83,7 +83,7 @@ internal val emergencySafetyGuide = listOf(
         """
         Güç tuşuyla dinlemeyi aç ve acil durum başlatma komutunu kısa arayla iki kez söyle. Bu akışta gönderme düğmesine dokunman gerekmez. Uygulama kayıtlı mesajı seçili kişilere göndermeyi ve canlı konumu başlatmayı dener. Telefonun izin verdiği durumda siyah ekran açılabilir.
 
-        Kırmızı menüdeki “Acil durumda ses ve fotoğraf” seçeneği başlangıçta kapalıdır. Açık rıza metnini okuyup etkinleştirirsen ve dinleme bildirimi açıksa, mesajdan yaklaşık bir dakika sonra 30 saniyelik ses kaydı başlar. Kamera izni ve cihaz desteği varsa ön ve arka kameradan birer fotoğraf çekilir. Ses ve fotoğraflar, ilk acil durum mesajı sunucu tarafından kabul edilen kişilerle uygun şifreli sohbet üzerinden gönderilmeye çalışılır. İşlem yaklaşık beş dakikada bir tekrarlanır. O acil durumdaki kayıtları dinleme bildiriminden durdurabilir veya kırmızı menüden rızanı geri alabilirsin. Bağlantıyı, izinleri ve alıcılarla şifreli sohbeti önceden kontrol et.
+        Kırmızı menüden açılan Sesli Komut Ayarları’ndaki “Acil durumda ses ve fotoğraf” seçeneği başlangıçta kapalıdır. Açık rıza metnini okuyup etkinleştirirsen ve dinleme bildirimi açıksa, mesajdan yaklaşık bir dakika sonra 30 saniyelik ses kaydı başlar. Kamera izni ve cihaz desteği varsa ön ve arka kameradan birer fotoğraf çekilir. Ses ve fotoğraflar, ilk acil durum mesajı sunucu tarafından kabul edilen kişilerle uygun şifreli sohbet üzerinden gönderilmeye çalışılır. İşlem yaklaşık beş dakikada bir tekrarlanır. O acil durumdaki kayıtları dinleme bildiriminden durdurabilir veya Sesli Komut Ayarları’ndan rızanı geri alabilirsin. Bağlantıyı, izinleri ve alıcılarla şifreli sohbeti önceden kontrol et.
 
         Bitirmek için kaydettiğin acil durum iptal komutunu kısa arayla iki kez söyle. Bu işlem sesli acil durum akışını ve konum takibini durdurur. Sonraki kullanım için dinlemeyi ana sayfadaki güç tuşuyla yeniden aç.
 

@@ -1,6 +1,7 @@
 package com.example.emergencysafety
 
 import android.app.AlertDialog
+import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import android.view.LayoutInflater
@@ -21,6 +22,90 @@ class VoiceCommandSettingsActivity : AppCompatActivity() {
 
     private lateinit var rows: Map<VoiceCommand, CommandRow>
     private var customMode = false
+
+    private val emergencyCameraPermission = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        AppPermissionManager.recordPermissionResults(this, arrayOf(android.Manifest.permission.CAMERA),
+            intArrayOf(if (granted) android.content.pm.PackageManager.PERMISSION_GRANTED
+                else android.content.pm.PackageManager.PERMISSION_DENIED))
+        refreshEmergencyMediaButton()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        refreshEmergencyMediaButton()
+    }
+
+    private fun refreshEmergencyMediaButton() {
+        val enabled = EmergencyMediaConsent.isEnabled(this)
+        val camera = AppPermissionManager.isGranted(this, android.Manifest.permission.CAMERA)
+        findViewById<Button>(R.id.btnEmergencyMedia).text = when {
+            !enabled -> "Acil durumda ses ve fotoğraf · Kapalı"
+            !camera -> "Acil durumda ses ve fotoğraf · Yalnızca ses"
+            else -> "Acil durumda ses ve fotoğraf · Açık"
+        }
+    }
+
+    private fun showEmergencyMediaChoice() {
+        val account = SecureSessionStore.getUserId(this)
+        if (account == null) {
+            AlertDialog.Builder(this, R.style.RedSafetyDialog)
+                .setTitle("Acil durumda ses ve fotoğraf")
+                .setMessage("Kayıtları seçtiğin kişilere gönderebilmek için önce hesabına giriş yap.")
+                .setPositiveButton("Tamam", null)
+                .show()
+            return
+        }
+        if (EmergencyMediaConsent.isEnabled(this)) {
+            val dialog = AlertDialog.Builder(this, R.style.RedSafetyDialog)
+                .setTitle("Acil durumda ses ve fotoğraf")
+                .setMessage("Bu cihazdaki rızanı geri alabilirsin. Kapatınca yeni kayıt alınmaz ve devam eden kayıt işlemi durur. Acil durum mesajı ve canlı konum paylaşımı devam eder. Daha önce gönderilmiş veya gönderim kuyruğuna alınmış kayıtlar alıcıların sohbetine ulaşabilir ve orada kalabilir.")
+                .setNegativeButton("Geri", null)
+                .setPositiveButton("Rızamı geri al") { _, _ ->
+                    EmergencyMediaConsent.revoke(this)
+                    refreshEmergencyMediaButton()
+                }
+            if (!AppPermissionManager.isGranted(this, android.Manifest.permission.CAMERA)) {
+                dialog.setNeutralButton("Kamera izni") { _, _ -> requestEmergencyCamera() }
+            }
+            dialog.show()
+            return
+        }
+
+        AlertDialog.Builder(this, R.style.RedSafetyDialog)
+            .setTitle("Acil durumda ses ve fotoğraf için açık rıza")
+            .setMessage("""
+                Bu seçenek başlangıçta kapalıdır. Onay verirsen, sesli komutla acil durumu başlattığında uygulama ekran kapalıyken veya arka plandayken de kayıt almayı dener. Sesli komutu tanımak için dinlenen ses cihazda işlenir. Acil durum kaydı, protokolden önce başlamaz.
+
+                Acil durum mesajından yaklaşık bir dakika sonra 30 saniyelik ortam sesi kaydedilir. Kamera izni ve cihaz desteği varsa ön ve arka kameradan birer fotoğraf alınır. Kayıtlarda çevrendeki kişilerin sesi veya görüntüsü de yer alabilir. Protokol sürerken kayıt yaklaşık beş dakikada bir tekrarlanır. Kayıt seçeneği, aktif durumu gösteren Emergency Safety bildirimine izin verildiğinde çalışır.
+
+                Amaç, acil durumun çevresine ilişkin bilgileri yardım isteğinde seçtiğin kişilere ulaştırmaktır. Kayıtlar bu kişilerin şifreli sohbetlerine gönderilmeye çalışılır. Alıcılar kendilerine ulaşan kayıtları kaydedebilir veya ilgili kişilere iletebilir.
+
+                Onay vermezsen acil durum mesajı ve canlı konum paylaşımını kullanabilirsin. Daha sonra bu menüden rızanı geri alabilirsin. Acil durum sırasında dinleme bildirimindeki “Bu kaydı durdur” seçeneği o protokol için kaydı durdurur. Daha önce gönderilmiş veya gönderim kuyruğuna alınmış kayıtlar alıcıların sohbetine ulaşabilir ve orada kalabilir.
+
+                Dinleme zaten açıksa fotoğraf seçeneğinin ilk sonraki tetiklemede hazır olması için ana sayfadaki güç tuşuyla dinlemeyi kapatıp tekrar aç.
+            """.trimIndent())
+            .setNegativeButton("Kapalı kalsın", null)
+            .setPositiveButton("Onayla ve etkinleştir") { _, _ ->
+                if (EmergencyMediaConsent.accept(this, account)) {
+                    refreshEmergencyMediaButton()
+                    if (!AppPermissionManager.isGranted(this, android.Manifest.permission.CAMERA) &&
+                        packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_CAMERA_ANY)
+                    ) requestEmergencyCamera()
+                }
+            }.show()
+    }
+
+    private fun requestEmergencyCamera() {
+        val permission = android.Manifest.permission.CAMERA
+        if (AppPermissionManager.shouldOpenSettings(this, permission)) {
+            startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                android.net.Uri.fromParts("package", packageName, null)))
+        } else {
+            emergencyCameraPermission.launch(permission)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -125,6 +210,7 @@ class VoiceCommandSettingsActivity : AppCompatActivity() {
             editor.apply()
             Toast.makeText(this, "Sesli komutlar kaydedildi.", Toast.LENGTH_SHORT).show()
         }
+        findViewById<Button>(R.id.btnEmergencyMedia).setOnClickListener { showEmergencyMediaChoice() }
         findViewById<Button>(R.id.btnBackVoiceCommands).setOnClickListener { finish() }
         if (!prefs.getBoolean("phrase_guidance_read", false)) {
             AlertDialog.Builder(this, R.style.RedSafetyDialog)
