@@ -1,3 +1,4 @@
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
     <cache-path name="camera" path="chat-camera/" />
+    <cache-path name="share" path="chat-share/" />
 </paths>

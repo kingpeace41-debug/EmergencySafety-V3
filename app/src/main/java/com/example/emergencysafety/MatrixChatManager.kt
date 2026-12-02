@@ -45,6 +45,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 // Never falls back to the legacy plaintext transport.
 internal object MatrixChatManager {
     private val lock = Mutex()
+    private val notifications = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
 
     internal data class ChatRoom(val roomId: RoomId, val peer: ConnectionApi.MatrixPeer)
 
@@ -318,22 +319,13 @@ internal object MatrixChatManager {
             }
             // Subscribe first so messages received during history loading are still delivered.
             val live = Channel<IncomingText>(Channel.BUFFERED)
-            val wakeRequests = Channel<String>(Channel.BUFFERED)
-            val wakeJob = launch(Dispatchers.IO) {
-                for (eventId in wakeRequests) {
-                    checkSession(app, session)
-                    ConnectionApi.wakeMatrixPeer(app, connectionId, expected.deviceId, id.toString(), eventId)
-                }
-            }
             val liveJob = launch(start = CoroutineStart.UNDISPATCHED) {
                 try {
                     client.room.getTimelineEventsFromNowOn().collect { event ->
                         checkSession(app, session)
                         event.toChatText(id, ownUserId, expected.userId)?.let { message ->
                             live.send(message)
-                            val locationUpdate = message.body.startsWith(ChatLocationService.PREFIX + "|") &&
-                                message.body.split('|').getOrNull(2) in setOf("update", "stop")
-                            if (message.outgoing && message.receipt == null && !locationUpdate && (message.call == null || message.call.invitation || message.call.outcome)) wakeRequests.send(message.eventId)
+
                         }
                     }
                 } finally {
@@ -379,8 +371,6 @@ internal object MatrixChatManager {
 
                 }
             } finally {
-                wakeJob.cancel()
-                wakeRequests.cancel()
                 typingJob.cancel()
                 liveJob.cancel()
                 live.cancel()
@@ -403,7 +393,7 @@ internal object MatrixChatManager {
             if (decoded == null || decoded.eventId != event || decoded.outgoing || decoded.receipt != null) return@withContext null
             checkSession(app, session)
             decoded.call?.let {
-                return@withContext if (it.invitation || it.outcome)
+                return@withContext if (it.invitation || it.outcome || it.kind == "end")
                     "call|${it.id}|${it.kind}|${decoded.timestamp}" else null
             }
             "message"
@@ -465,11 +455,13 @@ internal object MatrixChatManager {
     // Returns an outbox transaction ID, not a delivery receipt.
     suspend fun enqueueText(context: Context, connectionId: String, body: String, expectedSession: String? = null): String {
         require(body.isNotBlank() && body.codePointCount(0, body.length) <= 4000)
-        return enqueue(context, connectionId, expectedSession) { text(body) }
+        val silent = body.startsWith(ChatLocationService.PREFIX + "|") &&
+            body.split('|', limit = 4).getOrNull(2) in setOf("update", "stop")
+        return enqueue(context, connectionId, expectedSession, notifyPeer = !silent) { text(body) }
     }
 
     suspend fun sendCall(context: Context, connection: String, session: String, signal: CallSignal) =
-        enqueue(context, connection, session) {
+        enqueue(context, connection, session, notifyPeer = signal.invitation || signal.outcome || signal.kind == "end") {
             content(RoomMessageEventContent.TextBased.Notice(signal.encode()))
         }
 
@@ -509,7 +501,7 @@ internal object MatrixChatManager {
     }
 
     private suspend fun enqueue(context: Context, connectionId: String, expectedSession: String?,
-        build: suspend MessageBuilder.() -> Unit): String = withContext(Dispatchers.IO) {
+        notifyPeer: Boolean = true, build: suspend MessageBuilder.() -> Unit): String = withContext(Dispatchers.IO) {
         withTimeout(60000L) {
             lock.withLock {
                 val app = context.applicationContext
@@ -521,7 +513,30 @@ internal object MatrixChatManager {
                 checkRoom(client, id, peer, true)
                 check(peer(app, connectionId) == peer) { "PEER_CHANGED" }
                 checkSession(app, session)
-                client.room.sendMessage(id) { build.invoke(this) }
+                if (!notifyPeer) return@withLock client.room.sendMessage(id) { build.invoke(this) }
+                val transaction = kotlinx.coroutines.CompletableDeferred<String>()
+                val notify = notifications.launch(start = CoroutineStart.UNDISPATCHED) {
+                    try {
+                        withTimeoutOrNull(120_000) {
+                            val sent = client.room.getTimelineEventsFromNowOn().first { event ->
+                                event.event.roomId == id && event.event.sender == client.userId &&
+                                    event.event.content is MegolmEncryptedMessageEventContent &&
+                                    event.event.unsigned?.transactionId == transaction.await()
+                            }
+                            checkSession(app, session)
+                            ConnectionApi.wakeMatrixPeer(app, connectionId, peer.deviceId, id.toString(), sent.event.id.toString())
+                        }
+                    } catch (error: kotlinx.coroutines.CancellationException) {
+                        throw error
+                    } catch (_: Exception) {
+                        // Matrix delivery remains valid if the optional push fails.
+                    }
+                }
+                try {
+                    client.room.sendMessage(id) { build.invoke(this) }.also { transaction.complete(it) }
+                } finally {
+                    if (!transaction.isCompleted) notify.cancel()
+                }
             }
         }
     }

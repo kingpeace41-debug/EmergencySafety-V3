@@ -30,10 +30,44 @@ class SettingsCategoriesActivity : AppCompatActivity() {
 
     private var sendingInProgress = false
 
+    private val emergencyMediaCameraPermission = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        setEmergencyMedia(true)
+        if (!granted) android.widget.Toast.makeText(this,
+            "Kamera izni verilmedi. Acil durumda yalnızca ses kaydı alınabilir.", android.widget.Toast.LENGTH_LONG).show()
+    }
+
+    private fun setEmergencyMedia(enabled: Boolean) {
+        getSharedPreferences("AppSettings", MODE_PRIVATE).edit().putBoolean("emergency_media_enabled", enabled).apply()
+        findViewById<Button>(R.id.btnEmergencyMedia).text =
+            if (enabled) "Acil durum ses ve fotoğrafı · Açık" else "Acil durum ses ve fotoğrafı · Kapalı"
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         setContentView(R.layout.activity_settings_categories)
+
+        val mediaEnabled = getSharedPreferences("AppSettings", MODE_PRIVATE).getBoolean("emergency_media_enabled", false)
+        setEmergencyMedia(mediaEnabled)
+        findViewById<Button>(R.id.btnEmergencyMedia).setOnClickListener {
+            val enabled = getSharedPreferences("AppSettings", MODE_PRIVATE).getBoolean("emergency_media_enabled", false)
+            android.app.AlertDialog.Builder(this, R.style.RedSafetyDialog)
+                .setTitle("Acil durum ses ve fotoğrafı")
+                .setMessage(if (enabled) "Otomatik ses ve fotoğraf gönderimini kapatmak istiyor musun?"
+                    else "Sesli acil durum başlatıldıktan sonra 30 saniyelik ses kaydı ve kamera izni varsa ön ve arka kameradan birer fotoğraf, seçtiğin acil durum kişilerine şifreli sohbetten gider. İşlem her beş dakikada bir tekrarlanır. Etkinleştirdikten sonra Power ile dinlemeyi yeniden başlat. Android kamera ve mikrofon kullanımını gösterebilir.")
+                .setNegativeButton("Vazgeç", null)
+                .setPositiveButton(if (enabled) "Kapat" else "Etkinleştir") { _, _ ->
+                    if (!enabled && !AppPermissionManager.isGranted(this, android.Manifest.permission.CAMERA)) {
+                        emergencyMediaCameraPermission.launch(android.Manifest.permission.CAMERA)
+                    } else setEmergencyMedia(!enabled)
+                }.show()
+        }
+
+        findViewById<View>(R.id.btnSafeZones).setOnClickListener {
+            startActivity(Intent(this, SafeZonesActivity::class.java))
+        }
 
         findViewById<View>(
             R.id.btnContactMessageSettings

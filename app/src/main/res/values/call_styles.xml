@@ -1,0 +1,5 @@
+<resources>
+    <style name="IncomingCallAnimation">
+        <item name="android:windowEnterAnimation">@anim/incoming_call_enter</item>
+    </style>
+</resources>

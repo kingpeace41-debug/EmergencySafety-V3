@@ -62,6 +62,21 @@
                 android:focusable="true"
                 android:contentDescription="Manuel acil durum protokolünü başlat" />
 
+            <Button
+                android:id="@+id/btnSafeZones"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:backgroundTint="#B3252C"
+                android:text="Güvenli bölgeleri ayarla"
+                android:textColor="#FFFFFF" />
+
+            <Button
+                android:id="@+id/btnEmergencyMedia"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:backgroundTint="#B3252C"
+                android:textColor="#FFFFFF" />
+
         </LinearLayout>
     </ScrollView>
 

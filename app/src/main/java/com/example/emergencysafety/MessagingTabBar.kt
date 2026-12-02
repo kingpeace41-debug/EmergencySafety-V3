@@ -759,7 +759,6 @@ class MessagingTabBar @JvmOverloads constructor(
         val dialog = Dialog(context)
         val goldLight = Color.rgb(255, 215, 105)
         val innerBackground = Color.rgb(19, 20, 22)
-        val mutedGold = Color.rgb(164, 139, 77)
 
         val outer = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -786,32 +785,6 @@ class MessagingTabBar @JvmOverloads constructor(
         }
         outer.addView(content)
 
-        val emblemFrame = FrameLayout(context).apply {
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(Color.rgb(29, 29, 31))
-                setStroke(dp(2), gold)
-            }
-            elevation = dp(5).toFloat()
-        }
-        val wolf = ImageView(context).apply {
-            setImageResource(R.drawable.ic_notification_wolf)
-            scaleType = ImageView.ScaleType.FIT_CENTER
-            setPadding(dp(12), dp(12), dp(12), dp(12))
-            contentDescription = "EmergencySafety kurt amblemi"
-        }
-        emblemFrame.addView(
-            wolf,
-            FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-            )
-        )
-        content.addView(
-            emblemFrame,
-            LinearLayout.LayoutParams(dp(72), dp(72))
-        )
-
         content.addView(
             createText("KİŞİ ADINI DÜZENLE", 18f, goldLight, true).apply {
                 gravity = Gravity.CENTER
@@ -821,17 +794,6 @@ class MessagingTabBar @JvmOverloads constructor(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = dp(17) }
-        )
-
-        content.addView(
-            createText("EMERGENCY SAFETY  •  KİŞİLER", 10f, mutedGold, true).apply {
-                gravity = Gravity.CENTER
-                letterSpacing = 0.08f
-            },
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(5) }
         )
 
         content.addView(

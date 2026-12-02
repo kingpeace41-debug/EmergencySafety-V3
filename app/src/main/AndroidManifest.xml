@@ -21,6 +21,7 @@
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <uses-permission android:name="android.permission.VIBRATE" />
 
@@ -72,6 +73,17 @@
             android:exported="false" />
 
         <activity
+            android:name=".ShareToEsActivity"
+            android:label="ES ile paylaş"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+        </activity>
+
+        <activity
             android:name=".BlueInfoActivity"
             android:screenOrientation="portrait"
             android:exported="false" />
@@ -99,6 +111,11 @@
             android:exported="false" />
 
         <activity
+            android:name=".SafeZonesActivity"
+            android:screenOrientation="portrait"
+            android:exported="false" />
+
+        <activity
             android:name=".VoiceCommandSettingsActivity"
             android:screenOrientation="portrait"
             android:exported="false" />
@@ -107,7 +124,7 @@
             android:name=".VoiceTriggerService"
             android:enabled="true"
             android:exported="false"
-            android:foregroundServiceType="microphone" />
+            android:foregroundServiceType="microphone|location|camera" />
 
         <service
             android:name=".ChatLocationService"

@@ -18,11 +18,11 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
 
-internal data class CallSignal(val id: String, val kind: String, val sdp: String = "") {
+internal data class CallSignal(val id: String, val kind: String, val sdp: String = "", val durationSeconds: Long? = null) {
     val invitation get() = kind == "invite" || kind == "videoInvite"
     val outcome get() = kind in setOf("audioConnected", "videoConnected", "audioMissed", "videoMissed", "audioFailed", "videoFailed")
     val successful get() = kind.endsWith("Connected")
-    fun encode() = "es.call.v1\n" + JSONObject().put("id", id).put("kind", kind).put("sdp", sdp)
+    fun encode() = "es.call.v1\n" + JSONObject().put("id", id).put("kind", kind).put("sdp", sdp).put("durationSeconds", durationSeconds)
     companion object {
         fun parse(body: String): CallSignal? {
             if (!body.startsWith("es.call.v1\n") || body.length > 60000) return null
@@ -34,7 +34,7 @@ internal data class CallSignal(val id: String, val kind: String, val sdp: String
                 require(kind in setOf("invite", "videoInvite", "accept", "offer", "answer", "end", "audioConnected", "videoConnected", "audioMissed", "videoMissed", "audioFailed", "videoFailed"))
                 val sdp = json.optString("sdp")
                 require(if (kind in setOf("offer", "answer")) sdp.startsWith("v=0") else sdp.isEmpty())
-                CallSignal(id, kind, sdp)
+                CallSignal(id, kind, sdp, json.optLong("durationSeconds", -1).takeIf { it in 0..604800 })
             }.getOrNull()
         }
     }
@@ -51,7 +51,8 @@ internal class ChatCall(private val activity: AppCompatActivity, private val sco
     private var timer: Job? = null
     private var permissionId: String? = null
     private val audio = CallAudio(activity)
-    private var reported = false
+    private var connectedAt: Long? = null
+    private var muted = false
     private var answered = false
     private var invited = false
     private var offerer = false
@@ -76,7 +77,8 @@ internal class ChatCall(private val activity: AppCompatActivity, private val sco
     }
 
     private fun begin(call: String, outgoing: Boolean, withVideo: Boolean) {
-        reported = false
+        connectedAt = null
+        muted = false
         answered = false
         invited = false
         video = withVideo
@@ -99,6 +101,7 @@ internal class ChatCall(private val activity: AppCompatActivity, private val sco
     }
 
     private fun permission() {
+        phase = "authorizing"
         ringtone?.stop()
         ringtone = null
         id?.let { CallAlerts.silence(activity, it) }
@@ -123,17 +126,37 @@ internal class ChatCall(private val activity: AppCompatActivity, private val sco
             .setTitle(if (video) "Görüntülü arama" else "Sesli arama").setMessage(status)
             .setNegativeButton(if (incoming) "Reddet" else "Aramayı bitir") { _, _ -> end() }
             .setOnCancelListener { end() }
-        if (!incoming && web != null) builder.setNeutralButton("Ses çıkışı", null)
-        if (incoming) builder.setPositiveButton("Yanıtla") { _, _ -> permission() }
+        if (!incoming && web != null) {
+            builder.setNeutralButton("Ses çıkışı", null)
+            builder.setPositiveButton(muteLabel(), null)
+        }
+        if (incoming) {
+            builder.setPositiveButton("Yanıtla") { _, _ -> permission() }
+            builder.setIcon(R.drawable.ic_app_logo)
+        }
         dialog = builder.show()
-        if (!incoming && web != null) dialog?.getButton(AlertDialog.BUTTON_NEUTRAL)?.setOnClickListener { audio.choose() }
+        if (incoming) {
+            val shown = dialog
+            val connection = target?.first
+            if (connection != null) scope().launch {
+                val avatar = ContactAvatar.load(activity.applicationContext, connection)
+                if (avatar != null && shown === dialog && shown?.isShowing == true) {
+                    shown?.setIcon(android.graphics.drawable.BitmapDrawable(activity.resources, avatar))
+                }
+            }
+        }
+        if (!incoming && web != null) bindAudioButtons()
+        if (incoming) dialog?.window?.apply {
+            setGravity(android.view.Gravity.TOP)
+            setWindowAnimations(R.style.IncomingCallAnimation)
+        }
         dialog?.setCanceledOnTouchOutside(false)
     }
 
     fun receive(signal: CallSignal, timestamp: Long) {
         if (signal.kind == "end") {
             remember(signal.id)
-            if (signal.id == id) { report(false); clear() }
+            if (signal.id == id) { finishCall(notifyPeer = false) }
             return
         }
         if (signal.id in closed || System.currentTimeMillis() - timestamp !in -5000L..50000L) return
@@ -153,6 +176,27 @@ internal class ChatCall(private val activity: AppCompatActivity, private val sco
             signal.kind == "offer" && phase == "waitingOffer" -> engine(signal.sdp)
             signal.kind == "answer" && phase == "waitingAnswer" ->
                 web?.evaluateJavascript("answer(" + JSONObject.quote(signal.sdp) + ")", null)
+        }
+    }
+
+    fun handleAction(call: String, action: String): Boolean {
+        if (id != call || phase != "ring" || offerer) return call in closed
+        when (action) {
+            "answer" -> permission()
+            "decline" -> end()
+            else -> return false
+        }
+        return true
+    }
+
+    private fun muteLabel() = if (muted) "Mikrofonu aç" else "Mikrofonu kapat"
+
+    private fun bindAudioButtons() {
+        dialog?.getButton(AlertDialog.BUTTON_NEUTRAL)?.setOnClickListener { audio.choose() }
+        dialog?.getButton(AlertDialog.BUTTON_POSITIVE)?.setOnClickListener { button ->
+            muted = !muted
+            web?.evaluateJavascript("setMuted($muted)", null)
+            (button as android.widget.Button).text = muteLabel()
         }
     }
 
@@ -210,10 +254,11 @@ internal class ChatCall(private val activity: AppCompatActivity, private val sco
                 frame.addView(page, android.widget.FrameLayout.LayoutParams(-1, height))
                 dialog = AlertDialog.Builder(activity, R.style.YellowPhotoDialog)
                     .setTitle("Görüntülü arama · Bağlanıyor…").setView(frame)
-                    .setNeutralButton("Ses çıkışı", null)
+                    .setNeutralButton("Bluetooth", null)
+                    .setPositiveButton(muteLabel(), null)
                     .setNegativeButton("Aramayı bitir") { _, _ -> end() }
                     .setOnCancelListener { end() }.show()
-                dialog?.getButton(AlertDialog.BUTTON_NEUTRAL)?.setOnClickListener { audio.choose() }
+                bindAudioButtons()
                 dialog?.setCanceledOnTouchOutside(false)
                 dialog?.window?.let { window ->
                     val normalWidth = window.attributes.width
@@ -261,7 +306,7 @@ internal class ChatCall(private val activity: AppCompatActivity, private val sco
                 }
                 @JavascriptInterface fun state(value: String) = activity.runOnUiThread {
                     if (active()) when (value) {
-                        "connected" -> { report(true); phase = "connected"; timer?.cancel(); if (video) updateVideoTitle() else show("Ses bağlantısı kuruldu") }
+                        "connected" -> { if (connectedAt == null) connectedAt = android.os.SystemClock.elapsedRealtime(); phase = "connected"; timer?.cancel(); if (video) updateVideoTitle() else show("Ses bağlantısı kuruldu") }
                         "captureFailed" -> fail(if (video) "Kamera veya mikrofon açılamadı." else "Mikrofon açılamadı.")
                         "networkFailed" -> fail(if (ice.length() == 0) "Telefonlar arasında ağ yolu bulunamadı. TURN bilgisi alınamadı." else "Telefonlar arasında ses bağlantısı kurulamadı (ICE).")
                         "setupFailed" -> fail("Telefonda WebRTC başlatılamadı.")
@@ -288,7 +333,7 @@ internal class ChatCall(private val activity: AppCompatActivity, private val sco
                 }
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
                 override fun onPageFinished(view: WebView, url: String) {
-                    if (active() && url == callPage) view.evaluateJavascript("start(" + ice + "," + (offer?.let { JSONObject.quote(it) } ?: "null") + "," + video + ")", null)
+                    if (active() && url == callPage) view.evaluateJavascript("start(" + ice + "," + (offer?.let { JSONObject.quote(it) } ?: "null") + "," + video + "," + muted + ")", null)
                 }
             }
             page.loadUrl(callPage)
@@ -299,13 +344,37 @@ internal class ChatCall(private val activity: AppCompatActivity, private val sco
         closed.add(call)
         if (closed.size > 256) closed.remove(closed.first())
     }
-    private fun report(connected: Boolean) {
-        if (!offerer || !invited || reported) return
-        reported = true
-        val result = if (connected) "Connected" else if (!answered) "Missed" else "Failed"
-        signal((if (video) "video" else "audio") + result)
+    private fun finishCall(notifyPeer: Boolean) {
+        val call = id ?: return
+        val destination = target ?: return
+        val app = activity.applicationContext
+        val connected = connectedAt
+        val prefix = if (video) "video" else "audio"
+        val report = if (offerer && invited) {
+            when {
+                connected != null -> CallSignal(call, prefix + "Connected", durationSeconds =
+                    (android.os.SystemClock.elapsedRealtime() - connected) / 1000)
+                answered -> CallSignal(call, prefix + "Failed")
+                else -> CallSignal(call, prefix + "Missed")
+            }
+        } else null
+        clear()
+        // Ending the call and writing its report must outlive the chat window.
+        finishScope.launch {
+            if (notifyPeer) runCatching {
+                MatrixChatManager.sendCall(app, destination.first, destination.second, CallSignal(call, "end"))
+            }
+            if (report != null) runCatching {
+                MatrixChatManager.sendCall(app, destination.first, destination.second, report)
+            }
+        }
     }
-    fun end() { if (id != null) { report(false); signal("end") }; clear() }
+
+    fun end() = finishCall(notifyPeer = true)
+
+    private companion object {
+        val finishScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    }
     fun onBackground() { if (web != null || offerer && id != null && permissionId == null) end() }
     private fun clear() {
         audio.close()

@@ -296,6 +296,7 @@ internal object ConnectionApi {
         items.forEach { connection ->
             if (connection.id.isNotBlank() && connection.email.isNotBlank()) {
                 editor.putString(connection.id, connection.email)
+                editor.putString("user:" + connection.id, connection.contactUserId)
             }
         }
         editor.apply()

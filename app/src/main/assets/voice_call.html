@@ -3,12 +3,37 @@
 html,body { margin:0; width:100%; height:100%; background:#11110e; }
 #remote { width:100%; height:100%; object-fit:contain; touch-action:manipulation; }
 #preview { position:absolute; right:12px; bottom:12px; width:28%; height:28%; object-fit:cover;
-  border:1px solid #e8b837; border-radius:12px; transform:scaleX(-1); background:#201f1a; }
+  border:1px solid #e8b837; border-radius:12px; touch-action:none; transform:scaleX(-1); background:#201f1a; }
 nav {position:absolute; left:8px;bottom:8px;display:flex;gap:4px} button {border:1px solid #e8b837;border-radius:12px;background:#1f1e1a;color:#ffe4a0;padding:8px} [hidden]{display:none!important}
 </style></head><body><video id="remote" autoplay playsinline></video>
 <video id="preview" muted autoplay playsinline hidden></video><nav hidden id="controls"><button id="swap">Kamerayı çevir</button><button hidden id="torch">Feneri aç</button></nav><script>
-let pc, local, stopped = false;
-async function start(servers, offer, video) {
+let pc, local, stopped = false, muted = false;
+function setMuted(value) {
+  muted = value;
+  if (local) for (const track of local.getAudioTracks()) track.enabled = !muted;
+}
+function enablePreviewDrag(preview) {
+  let grab;
+  function position(left, top) {
+    preview.style.right = preview.style.bottom = 'auto';
+    preview.style.left = Math.max(0, Math.min(left, innerWidth - preview.offsetWidth)) + 'px';
+    preview.style.top = Math.max(0, Math.min(top, innerHeight - preview.offsetHeight)) + 'px';
+  }
+  preview.onpointerdown = e => {
+    if (!e.isPrimary) return;
+    grab = {x: e.clientX - preview.offsetLeft, y: e.clientY - preview.offsetTop};
+    preview.setPointerCapture(e.pointerId);
+  };
+  preview.onpointermove = e => {
+    if (grab && e.isPrimary) position(e.clientX - grab.x, e.clientY - grab.y);
+  };
+  preview.onlostpointercapture = () => { grab = null; };
+  addEventListener('resize', () => {
+    if (preview.style.left) position(preview.offsetLeft, preview.offsetTop);
+  });
+}
+async function start(servers, offer, video, initiallyMuted) {
+  setMuted(initiallyMuted);
   let stage = "setup";
   try {
     pc = new RTCPeerConnection({iceServers: servers});
@@ -22,10 +47,12 @@ async function start(servers, offer, video) {
     stage = "capture";
     local = await navigator.mediaDevices.getUserMedia({audio:true, video:video ? {facingMode:{ideal:'user'},width:{ideal:640},height:{ideal:480}} : false});
     if (stopped) { local.getTracks().forEach(t => t.stop()); return; }
+    setMuted(muted);
     if (video) {
       const preview = document.getElementById('preview');
       preview.hidden = false;
       preview.srcObject = local;
+      enablePreviewDrag(preview);
       document.getElementById("controls").hidden = false;
       cameraControls();
       document.getElementById('remote').addEventListener('dblclick', toggleVideoFullscreen);

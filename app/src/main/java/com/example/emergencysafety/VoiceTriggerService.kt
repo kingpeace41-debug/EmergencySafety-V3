@@ -17,6 +17,26 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import android.hardware.camera2.CameraCharacteristics
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Looper
+import androidx.core.content.ContextCompat
+import com.google.android.gms.location.LocationCallback
+import com.google.android.gms.location.LocationRequest
+import com.google.android.gms.location.LocationResult
+import com.google.android.gms.location.LocationServices
+import com.google.android.gms.location.Priority
 
 class VoiceTriggerService : Service() {
 
@@ -29,6 +49,19 @@ class VoiceTriggerService : Service() {
         )
 
     private var redCodeInProgress = false
+    private var foregroundReady = false
+    private var safeZonePaused = false
+    private var zoneUpdates: LocationCallback? = null
+    private var staleZone: Job? = null
+    private var captureJob: Job? = null
+    private var cameraArmed = false
+    private val audio = EmergencyAudio()
+    private val preferences by lazy { getSharedPreferences("AppSettings", Context.MODE_PRIVATE) }
+    private val location by lazy { LocationServices.getFusedLocationProviderClient(this) }
+
+    private fun granted(permission: String) =
+        ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
+
 
     override fun onCreate() {
         super.onCreate()
@@ -57,26 +90,87 @@ class VoiceTriggerService : Service() {
             if (!redCodeInProgress) stopSelf()
             return START_NOT_STICKY
         }
-        if (!startingOrListening) startVoiceCommands()
+        if (!foregroundReady) startForegroundMonitoring()
         return START_STICKY
     }
 
     private var startingOrListening = false
 
-    private fun startVoiceCommands() {
+    private fun startForegroundMonitoring() {
+        val zones = SafeZone.load(this)
+        val trackZones = zones.isNotEmpty() && granted(Manifest.permission.ACCESS_FINE_LOCATION)
+        val capture = preferences.getBoolean("emergency_media_enabled", false)
+        val notification = listeningNotification("Sesli komut motoru hazırlanıyor…")
+        createVoiceChannel()
         try {
-            createVoiceChannel()
-            val notification = listeningNotification("Sesli komut motoru hazırlanıyor…")
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                startForeground(1, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+                val microphone = ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+                val extraLocation = if (trackZones) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0
+                val extraCamera = if (capture && granted(Manifest.permission.CAMERA))
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA else 0
+                try {
+                    startForeground(1, notification, microphone or extraLocation or extraCamera)
+                    cameraArmed = extraCamera != 0
+                } catch (error: SecurityException) {
+                    startForeground(1, notification, microphone)
+                }
             } else {
                 startForeground(1, notification)
+                cameraArmed = capture && granted(Manifest.permission.CAMERA)
             }
         } catch (error: RuntimeException) {
             Log.e("EmergencySafety", "Mikrofon servisi başlatılamadı.", error)
             handleListeningError()
             return
         }
+        foregroundReady = true
+        preferences.edit().putBoolean("voice_safe_zone_paused", false).apply()
+        startVoiceCommands()
+        if (trackZones) watchZones()
+    }
+
+    @android.annotation.SuppressLint("MissingPermission")
+    private fun watchZones() {
+        val callback = object : LocationCallback() {
+            override fun onLocationResult(result: LocationResult) {
+                val fix = result.lastLocation ?: return
+                if (redCodeInProgress || !fix.hasAccuracy() || fix.accuracy > 75f) return
+                val maxDistance = SafeZone.RADIUS + if (safeZonePaused) 35 else 0
+                val inside = SafeZone.load(this@VoiceTriggerService).any {
+                    it.distance(fix) + fix.accuracy <= maxDistance
+                }
+                updatePaused(inside)
+                staleZone?.cancel()
+                if (inside) staleZone = serviceScope.launch {
+                    delay(120_000)
+                    updatePaused(false)
+                }
+            }
+        }
+        try {
+            val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 20_000)
+                .setMinUpdateIntervalMillis(10_000).build()
+            location.requestLocationUpdates(request, callback, Looper.getMainLooper())
+            zoneUpdates = callback
+        } catch (_: SecurityException) {
+            updatePaused(false)
+        }
+    }
+
+    private fun updatePaused(paused: Boolean) {
+        if (paused == safeZonePaused) return
+        safeZonePaused = paused
+        preferences.edit().putBoolean("voice_safe_zone_paused", paused).apply()
+        if (paused) {
+            voiceTriggerManager.stopListening()
+            startingOrListening = false
+            updateListeningNotification("Güvenli bölgedesin · Sesli dinleme duraklatıldı.")
+        } else if (foregroundReady && !startingOrListening) {
+            startVoiceCommands()
+        }
+    }
+
+    private fun startVoiceCommands() {
         startingOrListening = true
         voiceTriggerManager.startListening(
             serviceScope,
@@ -89,7 +183,8 @@ class VoiceTriggerService : Service() {
                     VoiceCommand.SIREN_STOP -> stopSirenCode()
                 }
             },
-            onError = ::handleListeningError
+            onError = ::handleListeningError,
+            onAudio = audio::append
         )
     }
 
@@ -235,7 +330,10 @@ class VoiceTriggerService : Service() {
                     }
 
                 reportStatus(status)
+                startEmergencyMedia(summary.results.filter { it.accepted }.map { it.connectionId })
 
+            } catch (error: CancellationException) {
+                throw error
             } catch (e: Exception) {
                 Log.e(
                     "EmergencySafety",
@@ -247,6 +345,64 @@ class VoiceTriggerService : Service() {
                     "ES acil durum mesajı gönderilemedi. " +
                         "Lütfen bağlantıyı kontrol edin."
                 )
+            }
+        }
+    }
+
+    private fun startEmergencyMedia(recipients: List<String>) {
+        if (!redCodeInProgress || recipients.isEmpty() ||
+            !preferences.getBoolean("emergency_media_enabled", false)) return
+        val app = applicationContext
+        val session = SecureSessionStore.getSessionId(app) ?: return
+        captureJob?.cancel()
+        captureJob = serviceScope.launch {
+            delay(60_000)
+            while (isActive && redCodeInProgress && session == SecureSessionStore.getSessionId(app) &&
+                preferences.getBoolean("emergency_media_enabled", false)) {
+                val started = android.os.SystemClock.elapsedRealtime()
+                val media = coroutineScope {
+                    val sound = async {
+                        audio.start()
+                        try {
+                            delay(30_000)
+                            withContext(Dispatchers.Default) { audio.finish() }
+                        } finally {
+                            audio.discard()
+                        }
+                    }
+                    val photos = if (cameraArmed && granted(Manifest.permission.CAMERA)) {
+                        listOf(CameraCharacteristics.LENS_FACING_FRONT, CameraCharacteristics.LENS_FACING_BACK)
+                            .mapNotNull { facing ->
+                                try { captureEmergencyPhoto(app, facing) } catch (error: CancellationException) {
+                                    throw error
+                                } catch (_: Exception) { null }
+                            }
+                    } else emptyList()
+                    sound.await() to photos
+                }
+                if (!preferences.getBoolean("emergency_media_enabled", false)) break
+                for (recipient in recipients) {
+                    try {
+                        withTimeout(45_000) {
+                            MatrixSyncManager.start(app)
+                            MatrixChatManager.prepare(app, recipient)
+                            MatrixChatManager.join(app, recipient)
+                            media.first?.let { bytes ->
+                                MatrixChatManager.enqueueDocument(app, recipient, ChatDocument("Acil durum ses kaydı.wav", bytes), session)
+                            }
+                            media.second.forEach { bytes ->
+                                MatrixChatManager.enqueuePhoto(app, recipient, bytes, session)
+                            }
+                        }
+                    } catch (_: TimeoutCancellationException) {
+                        Log.w("EmergencySafety", "Acil durum medyası gönderimi zaman aşımına uğradı.")
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (_: Exception) {
+                        Log.w("EmergencySafety", "Acil durum medyası şifreli odaya gönderilemedi.")
+                    }
+                }
+                delay((300_000 - (android.os.SystemClock.elapsedRealtime() - started)).coerceAtLeast(0))
             }
         }
     }
@@ -287,6 +443,7 @@ class VoiceTriggerService : Service() {
 
     private fun stopRedCode() {
         redCodeInProgress = false
+        captureJob?.cancel()
 
         stopSosLocationService()
 
@@ -377,6 +534,9 @@ class VoiceTriggerService : Service() {
     }
 
     override fun onDestroy() {
+        zoneUpdates?.let { location.removeLocationUpdates(it) }
+        preferences.edit().putBoolean("voice_safe_zone_paused", false).apply()
+        captureJob?.cancel()
         if (::voiceTriggerManager.isInitialized) {
             voiceTriggerManager.stopListening()
         }

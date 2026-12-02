@@ -20,6 +20,7 @@ internal class CallAudio(private val activity: AppCompatActivity) {
     private var previousMode: Int? = null
     private var previousSpeaker = false
     private var previousSco = false
+    private var currentRoute = 0
     private var previousDevice: AudioDeviceInfo? = null
     private val permission = activity.registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         if (ok && previousMode != null) route(2)
@@ -39,6 +40,10 @@ internal class CallAudio(private val activity: AppCompatActivity) {
         }.onFailure { Toast.makeText(activity, "Sistem ses çıkışı kullanılıyor.", Toast.LENGTH_SHORT).show() }
     }
     fun choose() {
+        if (!voiceCall) {
+            route(if (currentRoute == 2) 1 else 2)
+            return
+        }
         AlertDialog.Builder(activity, R.style.YellowPhotoDialog).setTitle("Ses çıkışı")
             .setItems(arrayOf("Ahize", "Hoparlör (handsfree)", "Bluetooth / araç")) { _, i -> route(i) }.show()
     }
@@ -75,6 +80,7 @@ internal class CallAudio(private val activity: AppCompatActivity) {
             }
         }.getOrDefault(false)
         if (ok) {
+            currentRoute = i
             updateProximityScreen(voiceCall && i == 0)
         } else {
             Toast.makeText(activity, "Seçilen ses çıkışı kullanılamıyor.", Toast.LENGTH_SHORT).show()

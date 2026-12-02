@@ -985,8 +985,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     private val voiceStatusListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { prefs, key ->
-        if (key == "is_voice_active" && !prefs.getBoolean(key, false)) {
-            updateWolfImage(false, false)
+        if (key == "is_voice_active" || key == "voice_safe_zone_paused") {
+            updateWolfImage(prefs.getBoolean("is_voice_active", false) &&
+                !prefs.getBoolean("voice_safe_zone_paused", false), false)
             refreshReadinessPanel()
         }
     }
@@ -1045,12 +1046,9 @@ class MainActivity : AppCompatActivity() {
         showInitialLocationSetupIfNeeded()
 
         if (::wolfBackground.isInitialized) {
-            val isVoiceActive = getSharedPreferences(
-                "AppSettings",
-                Context.MODE_PRIVATE
-            ).getBoolean("is_voice_active", false)
-
-            updateWolfImage(isVoiceActive, false)
+            val prefs = getSharedPreferences("AppSettings", Context.MODE_PRIVATE)
+            updateWolfImage(prefs.getBoolean("is_voice_active", false) &&
+                !prefs.getBoolean("voice_safe_zone_paused", false), false)
         }
 
         if (
@@ -1328,27 +1326,18 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
-        if (AppPermissionManager.shouldOpenSettings(this, permission)) {
-            showMicrophoneSettingsDialog()
-            return
-        }
-
-        if (AppPermissionManager.shouldShowRationale(this, permission)) {
-            AlertDialog.Builder(this)
-                .setTitle("Mikrofon izni gerekli")
-                .setMessage(
-                    "Sesli acil durum komutlarını dinleyebilmek için " +
-                        "mikrofon iznine ihtiyacımız var. İzin verirsen " +
-                        "sesli dinleme özelliği açılacak."
-                )
-                .setNegativeButton("ŞİMDİ DEĞİL", null)
-                .setPositiveButton("İZİN VER") { _, _ ->
+        AlertDialog.Builder(this, R.style.RedSafetyDialog)
+            .setTitle("Sesli dinleme için izin gerekli")
+            .setMessage("Bu özelliği kullanabilmek için mikrofon izni ver.")
+            .setNegativeButton("Vazgeç", null)
+            .setPositiveButton("İzin ver") { _, _ ->
+                if (AppPermissionManager.shouldOpenSettings(this, permission)) {
+                    startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        android.net.Uri.fromParts("package", packageName, null)))
+                } else {
                     requestMicrophonePermission()
                 }
-                .show()
-        } else {
-            requestMicrophonePermission()
-        }
+            }.show()
     }
 
     private fun requestMicrophonePermission() {
@@ -1386,6 +1375,15 @@ class MainActivity : AppCompatActivity() {
         startVoiceService()
         playGrowl()
         updateWolfImage(true)
+        val settings = getSharedPreferences("AppSettings", MODE_PRIVATE)
+        if (!settings.getBoolean("task_clear_guidance_seen", false)) {
+            AlertDialog.Builder(this, R.style.RedSafetyDialog)
+                .setTitle("Sesli dinlemeyi açık tut")
+                .setMessage("Telefonun Son Uygulamalar ekranında Tümünü Kapat işlemi veya Zorla Durdur, sesli dinlemeyi sona erdirebilir. Kalıcı dinleme bildirimi kaybolursa Emergency Safety’yi yeniden açıp dinlemeyi kontrol et.")
+                .setPositiveButton("Anladım") { _, _ ->
+                    settings.edit().putBoolean("task_clear_guidance_seen", true).apply()
+                }.show()
+        }
     }
 
     private fun vibrateOnClick() {

@@ -44,13 +44,14 @@ internal class VoiceTriggerManager(private val context: Context) {
         scope: CoroutineScope,
         onReady: () -> Unit,
         onCommand: (VoiceCommand) -> Unit,
-        onError: () -> Unit
+        onError: () -> Unit,
+        onAudio: (ShortArray, Int) -> Unit
     ) {
         if (worker?.isActive == true) return
 
         worker = scope.launch(Dispatchers.Default) {
             try {
-                microphoneLock.withLock { listen(onReady, onCommand) }
+                microphoneLock.withLock { listen(onReady, onCommand, onAudio) }
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
@@ -69,7 +70,7 @@ internal class VoiceTriggerManager(private val context: Context) {
     }
 
     @SuppressLint("MissingPermission", "WakelockTimeout")
-    private suspend fun listen(onReady: () -> Unit, onCommand: (VoiceCommand) -> Unit) {
+    private suspend fun listen(onReady: () -> Unit, onCommand: (VoiceCommand) -> Unit, onAudio: (ShortArray, Int) -> Unit) {
         val recognizer = createRecognizer()
         try {
             currentCoroutineContext().ensureActive()
@@ -115,6 +116,7 @@ internal class VoiceTriggerManager(private val context: Context) {
                             continue
                         }
                         if (!ready) continue
+                        onAudio(frame, count)
 
                         stream.acceptWaveform(FloatArray(count) { frame[it] / 32768f }, SAMPLE_RATE)
                         while (recognizer.isReady(stream)) {

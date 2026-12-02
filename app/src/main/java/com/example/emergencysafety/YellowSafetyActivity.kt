@@ -344,7 +344,6 @@ class YellowSafetyActivity : AppCompatActivity() {
     private var matrixChatReady = false
     private var matrixChatJob: Job? = null
     private var matrixSendJob: Job? = null
-    private var matrixAuditJob: Job? = null
     private var lastIncomingMatrixEventId: String? = null
     private var lastIncomingTime = Long.MIN_VALUE
     private val pendingSendViews = mutableMapOf<String, View>()
@@ -742,9 +741,22 @@ class YellowSafetyActivity : AppCompatActivity() {
         val target = newIntent.getStringExtra("connectionId")?.trim().orEmpty()
         if (target.isEmpty()) return
         if (isMatrixChat && activePrivateConnection?.id == target &&
-            newIntent.getBooleanExtra("matrixNotification", false) && matrixChatReady) return
+            newIntent.getBooleanExtra("matrixNotification", false) && matrixChatReady) {
+            consumeCallAction()
+            return
+        }
         pendingNotificationConnectionId = target
         showConversationList()
+    }
+
+    private fun consumeCallAction() {
+        val id = intent.getStringExtra("callId") ?: return
+        val action = intent.getStringExtra("callAction") ?: return
+        if (activePrivateConnection?.id != intent.getStringExtra("connectionId")) return
+        if (calls.handleAction(id, action)) {
+            intent.removeExtra("callId")
+            intent.removeExtra("callAction")
+        }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -812,7 +824,7 @@ class YellowSafetyActivity : AppCompatActivity() {
             if (changed && !isChatOpen) {
                 showConversationList()
             } else if (changed) {
-                activePrivateConnection?.let { showPrivateChat(it, encrypted = isMatrixChat) }
+                activePrivateConnection?.let { showPrivateChat(it) }
             }
 
             withContext(Dispatchers.IO) {
@@ -840,6 +852,7 @@ class YellowSafetyActivity : AppCompatActivity() {
                         retryAfterVerification = null
                         startMatrixChat(connection)
                     }
+                    loadEmergencyHistory(connection)
                     return@let
                 }
                 startPrivateSocket(connection)
@@ -1386,7 +1399,7 @@ class YellowSafetyActivity : AppCompatActivity() {
                     if (!isFinishing && !isDestroyed && !isChatOpen &&
                         pendingNotificationConnectionId == notificationTarget) {
                         pendingNotificationConnectionId = ""
-                        showPrivateChat(direct, encrypted = intent.getBooleanExtra("matrixNotification", false))
+                        showPrivateChat(direct)
                     }
                 }
                 return@Thread
@@ -1447,7 +1460,7 @@ class YellowSafetyActivity : AppCompatActivity() {
                     pendingNotificationConnectionId = ""
 
                     if (targetConnection != null) {
-                        showPrivateChat(targetConnection, encrypted = intent.getBooleanExtra("matrixNotification", false))
+                        showPrivateChat(targetConnection)
                         return@runOnUiThread
                     } else {
                         Toast.makeText(
@@ -1680,12 +1693,13 @@ class YellowSafetyActivity : AppCompatActivity() {
     }
 
     internal fun openAcceptedChat(connection: ConnectionApiItem) {
-        showPrivateChat(connection, encrypted = true)
+        showPrivateChat(connection)
     }
 
-    private fun showPrivateChat(connection: ConnectionApiItem, encrypted: Boolean = true) {
+    private fun showPrivateChat(connection: ConnectionApiItem) {
         stopMatrixChat()
-        isMatrixChat = encrypted
+        val encrypted = true
+        isMatrixChat = true
         UnseenActivity.update(this, listOf("accepted:" + connection.id), true)
         val displayName = ContactNames.getDisplayName(this, connection.email)
         stopPrivateSocket()
@@ -1751,7 +1765,7 @@ class YellowSafetyActivity : AppCompatActivity() {
         )
 
         nameArea.addView(
-            createText(if (encrypted) "🔒 Şifreleme" else "Standart sohbet", 12f, gold)
+            createText("🔒 Bu sohbet iki uçtan şifrelidir", 12f, gold)
         )
 
         header.addView(
@@ -1763,12 +1777,7 @@ class YellowSafetyActivity : AppCompatActivity() {
             )
         )
 
-        val encryptionButton = createText("Şifreleme", 12f, gold, true).apply {
-            setPadding(dp(8), dp(12), dp(8), dp(12))
-            setOnClickListener { showMatrixChatInfo(connection, encrypted) }
-        }
         if (encrypted) {
-            nameArea.setOnClickListener { showMatrixChatInfo(connection, true) }
             for ((label, icon) in listOf("Sesli arama" to "call", "Görüntülü arama" to "video")) {
                 header.addView(android.widget.ImageButton(this).apply {
                     setImageDrawable(chatIcon(icon))
@@ -1780,7 +1789,7 @@ class YellowSafetyActivity : AppCompatActivity() {
                     }
                 }, LinearLayout.LayoutParams(dp(44), dp(48)))
             }
-        } else header.addView(encryptionButton)
+        }
         screen.addView(header)
 
         val divider = View(this).apply {
@@ -2012,6 +2021,16 @@ class YellowSafetyActivity : AppCompatActivity() {
             }
         }
 
+        replyPreview = createText("", 13f, gold).apply {
+            maxLines = 2
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            visibility = View.GONE
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            background = roundedBackground(panelBackground, gold, 12)
+            contentDescription = "Yanıt alıntısını kaldır"
+            setOnClickListener { setReply(null) }
+        }
+        screen.addView(replyPreview)
         screen.addView(composer)
 
         panelContainer.addView(
@@ -2022,140 +2041,45 @@ class YellowSafetyActivity : AppCompatActivity() {
             )
         )
 
-        if (encrypted) {
-            startMatrixChat(connection)
-        } else {
-            loadPrivateMessages(connection, showLoading = true)
-            startPrivateChatAutoRefresh(connection)
-            startPrivateSocket(connection)
-        }
+        startMatrixChat(connection)
+        loadEmergencyHistory(connection)
     }
 
-    private fun showMatrixChatInfo(connection: ConnectionApiItem, encrypted: Boolean) {
-        if (!encrypted) {
-            showMatrixChatInfoDialog(connection, encrypted = false)
-            return
-        }
-        if (matrixAuditJob?.isActive == true) return
+    private val shownEmergencyIds = mutableSetOf<String>()
+    private var emergencyHistoryJob: Job? = null
 
-        val eventId = lastIncomingMatrixEventId
-        Toast.makeText(this, "Matrix anahtarı kontrol ediliyor…", Toast.LENGTH_SHORT).show()
-        matrixAuditJob = typingScope.launch {
-            val keyResult = checkOwnMatrixSigningKey()
-            val peerKeyResult = try {
-                withTimeout(10000L) {
-                    withContext(Dispatchers.IO) {
-                        val peer = ConnectionApi.getMatrixPeer(applicationContext, connection.id).data
-                        when {
-                            peer == null -> "Karşı cihaz bilgisi alınamadı."
-                            peer.publicKey == null -> "Karşı cihazın kayıtlı açık anahtarı alınamadı."
-                            else -> {
-                                val client = MatrixClientManager.openForCurrentSession(applicationContext).getOrThrow()
-                                val peerUserId = de.connect2x.trixnity.core.model.UserId(peer.userId)
-                                val response = client.api.key.getKeys(
-                                    deviceKeys = mapOf(peerUserId to setOf(peer.deviceId))
-                                ).getOrThrow()
-                                val keys = response.deviceKeys?.get(peerUserId)?.get(peer.deviceId)?.signed
-                                val signingKey = keys?.keys
-                                    ?.filterIsInstance<de.connect2x.trixnity.core.model.keys.Key.Ed25519Key>()
-                                    ?.singleOrNull { it.id == peer.deviceId }
-                                when {
-                                    keys == null -> "Tuwunel’de karşı cihazın anahtar kaydı bulunamadı."
-                                    keys.userId != peerUserId || keys.deviceId != peer.deviceId ->
-                                        "Tuwunel’den dönen karşı cihaz kimliği eşleşmedi."
-                                    signingKey?.value?.value == peer.publicKey ->
-                                        "Karşı cihazın Ed25519 açık anahtarı eşleşti."
-                                    else -> "Karşı cihazın Ed25519 açık anahtarı eşleşmedi."
-                                }
-                            }
-                        }
-                    }
-                }
-            } catch (error: TimeoutCancellationException) {
-                "Karşı cihaz sorgusu zaman aşımına uğradı."
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Exception) {
-                "Karşı cihaz sorgusu tamamlanamadı."
-            }
-            val eventResult = if (eventId == null) {
-                "Henüz gelen test mesajı yok."
-            } else {
-                val result = try {
-                    val event = MatrixChatManager.auditIncomingEvent(applicationContext, connection.id, eventId)
-                    when {
-                        event.isMegolm && event.hasCiphertext ->
-                            "Olay türü: m.room.encrypted\nCiphertext: Var"
-                        event.isMegolm -> "Olay türü: m.room.encrypted\nCiphertext: Boş"
-                        else -> "Sunucudan dönen olay Megolm şifreli mesaj biçiminde değil."
-                    }
-                } catch (error: TimeoutCancellationException) {
-                    "Sunucu kontrolü zaman aşımına uğradı."
-                } catch (error: CancellationException) {
-                    throw error
-                } catch (error: Exception) {
-                    "Sunucudaki olay doğrulanamadı."
-                }
-                "Olay kimliği: $eventId\n$result"
-            }
-            if (isMatrixChat && activePrivateConnection?.id == connection.id && !isFinishing) {
-                showMatrixChatInfoDialog(connection, encrypted = true, audit = "$keyResult\n$peerKeyResult\n\n$eventResult")
+    private fun loadEmergencyHistory(connection: ConnectionApiItem) {
+        if (emergencyHistoryJob?.isActive == true) return
+        emergencyHistoryJob = typingScope.launch {
+            val items = withContext(Dispatchers.IO) { ConnectionApi.getInbox(applicationContext, 50).data.orEmpty() }
+            if (activePrivateConnection?.id != connection.id) return@launch
+            val messages = items.filter { it.connectionId == connection.id &&
+                (it.messageType == "emergency" || it.messageType == "location") }
+                .sortedBy { parseServerTime(it.createdAt) }
+            for (message in messages) {
+                if (shownEmergencyIds.add(message.id)) addServerMessageBubble(message)
             }
         }
     }
 
-    private suspend fun checkOwnMatrixSigningKey(): String = try {
-        val result = withTimeout(10000L) {
-            withContext(Dispatchers.IO) {
-                val client = MatrixClientManager.openForCurrentSession(applicationContext).getOrThrow()
-                val response = client.api.key.getKeys(
-                    deviceKeys = mapOf(client.userId to setOf(client.deviceId))
-                ).getOrThrow()
-                val keys = response.deviceKeys?.get(client.userId)?.get(client.deviceId)?.signed
-                when {
-                    keys == null -> "Sunucuda cihaz anahtar kaydı bulunamadı."
-                    keys.userId != client.userId || keys.deviceId != client.deviceId ->
-                        "Sunucudan dönen cihaz kimliği eşleşmedi."
-                    client.signingKey in keys.keys -> {
-                        val saved = ConnectionApi.confirmMatrixSessionDelivery(
-                            applicationContext,
-                            client.deviceId.toString(),
-                            publicKey = client.signingKey.value.value
-                        )
-                        if (saved) "Eşleşti ve oturuma kaydedildi."
-                        else "Eşleşti. Oturuma kayıt onayı alınamadı."
-                    }
-                    else -> "Eşleşmedi."
-                }
-            }
-        }
-        "Bu cihazın Ed25519 anahtarı: $result"
-    } catch (error: TimeoutCancellationException) {
-        "Cihaz anahtarı kontrolü zaman aşımına uğradı."
-    } catch (error: CancellationException) {
-        throw error
-    } catch (error: Exception) {
-        "Cihaz anahtarı kontrolü tamamlanamadı."
-    }
+    private var replyQuote: String? = null
+    private var replyPreview: TextView? = null
 
-    private fun showMatrixChatInfoDialog(connection: ConnectionApiItem, encrypted: Boolean, audit: String = "") {
-        showBrandedDialog(
-            title = "Uçtan uca şifreleme",
-            message = if (encrypted) {
-                "Bu sohbet Matrix kullanır. Gönderim için karşı cihaz doğrulanmış olmalı " +
-                    "ve iki taraf da şifreli odaya katılmalı. Bu ekranda son şifreli mesajlar ve yeni mesajlar gösterilir.\n\n" + audit
-            } else {
-                "Standart sohbet uçtan uca şifreli değildir. Şifreli sohbet, Matrix erişimi " +
-                    "olan test hesaplarında ve doğrulanmış cihazlarda kullanılabilir."
-            },
-            positiveText = if (encrypted) "Standart sohbeti aç" else "Şifreli sohbeti aç",
-            negativeText = "Kapat",
-            onPositive = { showPrivateChat(connection, encrypted = !encrypted) },
-            onNegative = {}
-        )
+    private fun setReply(quote: String?) {
+        replyQuote = quote
+        replyPreview?.apply {
+            text = quote?.let { "↪ $it   ×" }.orEmpty()
+            visibility = if (quote == null) View.GONE else View.VISIBLE
+        }
+        if (quote != null) privateInput?.requestFocus()
     }
 
     private fun stopMatrixChat() {
+        setReply(null)
+        replyPreview = null
+        emergencyHistoryJob?.cancel()
+        emergencyHistoryJob = null
+        shownEmergencyIds.clear()
         locationDialog?.dismiss()
         calls.end()
         microphoneTarget = null
@@ -2172,8 +2096,6 @@ class YellowSafetyActivity : AppCompatActivity() {
         matrixChatJob = null
         matrixSendJob?.cancel()
         matrixSendJob = null
-        matrixAuditJob?.cancel()
-        matrixAuditJob = null
         lastIncomingMatrixEventId = null
         lastIncomingTime = Long.MIN_VALUE
         pendingSendViews.clear()
@@ -2378,11 +2300,25 @@ class YellowSafetyActivity : AppCompatActivity() {
                     background = roundedBackground(if (it.successful) Color.rgb(32, 97, 61) else Color.rgb(121, 45, 50), darkBackground, 16)
                     tag = event.timestamp
                 }
+                if (!event.outgoing) {
+                    matrixIncomingBubbles[event.eventId] = box
+                    pendingMatrixDeliveries.add(event.eventId)
+                    box.post { scheduleMatrixReceipts() }
+                }
                 if (!event.outgoing && it.kind.endsWith("Missed")) {
                     missedCards[it.id] = box
                     box.post { scheduleMatrixReceipts() }
                 }
                 box.addView(createText(type + " · " + status + " · " + formatTime(event.timestamp), 15f, Color.WHITE))
+                it.durationSeconds?.takeIf { _ -> it.successful }?.let { seconds ->
+                    box.addView(createText("$seconds sn", 13f, Color.WHITE))
+                }
+                if (event.outgoing) {
+                    val statusView = createText("", 14f, gold)
+                    matrixStatusViews[event.eventId] = statusView
+                    updateMatrixStatus(statusView, matrixOutgoingReceipts[event.eventId])
+                    box.addView(statusView)
+                }
                 if (!it.successful) box.addView(android.widget.Button(this).apply {
                     text = "Geri ara"
                     setTextColor(gold)
@@ -2395,7 +2331,14 @@ class YellowSafetyActivity : AppCompatActivity() {
                         topMargin = dp(5)
                     })
                 }
-            } else if (!event.outgoing) calls.receive(it, event.timestamp)
+                if (scrollAfter) privateMessagesScroll?.post {
+                    privateMessagesScroll?.fullScroll(View.FOCUS_DOWN)
+                    scheduleMatrixReceipts()
+                }
+            } else if (!event.outgoing) {
+                calls.receive(it, event.timestamp)
+                consumeCallAction()
+            }
             return
         }
         if (event.receipt != null) {
@@ -2417,6 +2360,10 @@ class YellowSafetyActivity : AppCompatActivity() {
             .map { column.getChildAt(it) }.firstOrNull { it.bottom > scroll.scrollY }
         val offset = (anchor?.top ?: 0) - scroll.scrollY
         val count = column.childCount
+        val hasRecentCall = events.any {
+            it.eventId !in shownMatrixEventIds && it.call?.outcome == true &&
+                System.currentTimeMillis() - it.timestamp in 0..120_000
+        }
         events.forEach { renderMatrixEvent(it, scrollAfter = false) }
         if (column.childCount == count) return
         val observer = scroll.viewTreeObserver
@@ -2424,7 +2371,7 @@ class YellowSafetyActivity : AppCompatActivity() {
             override fun onPreDraw(): Boolean {
                 if (observer.isAlive) observer.removeOnPreDrawListener(this)
                 if (privateMessagesColumn === column) {
-                    if (followBottom) scroll.scrollTo(0, column.height)
+                    if (followBottom || hasRecentCall) scroll.scrollTo(0, column.height)
                     else if (anchor?.parent === column && anchor != null) scroll.scrollTo(0, anchor.top - offset)
                     scheduleMatrixReceipts()
                 }
@@ -2655,8 +2602,8 @@ class YellowSafetyActivity : AppCompatActivity() {
             val session = SecureSessionStore.getSessionId(this)
             typingScope.launch {
                 try {
+                    val bytes = MatrixChatManager.readAttachment(applicationContext, photo)
                     val bitmap = withContext(Dispatchers.IO) {
-                        val bytes = MatrixChatManager.readAttachment(applicationContext, photo)
                         val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
                         require(options.outWidth > 0 && options.outHeight > 0)
@@ -2670,7 +2617,10 @@ class YellowSafetyActivity : AppCompatActivity() {
                         session == SecureSessionStore.getSessionId(this@YellowSafetyActivity)) {
                         val view = ImageView(this@YellowSafetyActivity).apply { adjustViewBounds = true; setImageBitmap(bitmap) }
                         android.app.AlertDialog.Builder(this@YellowSafetyActivity, R.style.YellowPhotoDialog).setTitle("Fotoğraf")
-                            .setView(view).setPositiveButton("Kapat", null).show()
+                            .setView(view).setPositiveButton("Kapat", null)
+                            .setNeutralButton("Paylaş") { _, _ ->
+                                if (session == SecureSessionStore.getSessionId(this@YellowSafetyActivity)) sharePhoto(bytes)
+                            }.show()
                     }
                 } catch (error: CancellationException) { throw error }
                 catch (_: Exception) {
@@ -2795,7 +2745,75 @@ class YellowSafetyActivity : AppCompatActivity() {
         val column = privateMessagesColumn
         if (matrixEvent) bubble.tag = matrixTime
         if (column != null) addDatedView(column, bubble, if (matrixEvent) matrixTime else parseServerTime(message.createdAt), params)
-        if (matrixEvent && !isOutgoing) matrixIncomingBubbles[message.id] = bubble
+        if (matrixEvent && !isOutgoing) {
+            matrixIncomingBubbles[message.id] = bubble
+            val quote = message.body.substringAfter("\n\n", message.body)
+                .replace(Regex("\\s+"), " ").take(160)
+            if (quote.isNotBlank()) enableSwipeReply(bubble, quote)
+        }
+    }
+
+    private fun sharePhoto(bytes: ByteArray) {
+        typingScope.launch {
+            try {
+                val uri = withContext(Dispatchers.IO) {
+                    val folder = java.io.File(cacheDir, "chat-share").apply { mkdirs() }
+                    val cutoff = System.currentTimeMillis() - 24 * 60 * 60 * 1000
+                    folder.listFiles()?.filter { it.lastModified() < cutoff }?.forEach { it.delete() }
+                    val file = java.io.File.createTempFile("fotograf-", ".jpg", folder)
+                    file.writeBytes(bytes)
+                    androidx.core.content.FileProvider.getUriForFile(applicationContext, "$packageName.chatphotos", file)
+                }
+                val share = Intent(Intent.ACTION_SEND).setType("image/jpeg")
+                    .putExtra(Intent.EXTRA_STREAM, uri)
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                startActivity(Intent.createChooser(share, "Fotoğrafı paylaş"))
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                Toast.makeText(this@YellowSafetyActivity, "Fotoğraf paylaşılamadı.", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    private fun enableSwipeReply(bubble: View, quote: String) {
+        var downX = 0f
+        var downY = 0f
+        var swiping = false
+        bubble.setOnLongClickListener { setReply(quote); true }
+        bubble.setOnTouchListener { view, event ->
+            when (event.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> {
+                    downX = event.rawX
+                    downY = event.rawY
+                    swiping = false
+                }
+                android.view.MotionEvent.ACTION_MOVE -> {
+                    val distance = event.rawX - downX
+                    if (!swiping && distance > dp(12) &&
+                        distance > kotlin.math.abs(event.rawY - downY) * 1.5f
+                    ) {
+                        swiping = true
+                        view.parent.requestDisallowInterceptTouchEvent(true)
+                        val cancel = android.view.MotionEvent.obtain(event)
+                        cancel.action = android.view.MotionEvent.ACTION_CANCEL
+                        view.onTouchEvent(cancel)
+                        cancel.recycle()
+                    }
+                    if (swiping) view.translationX = distance.coerceIn(0f, dp(66).toFloat())
+                }
+                android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
+                    val handled = swiping
+                    view.translationX = 0f
+                    view.parent.requestDisallowInterceptTouchEvent(false)
+                    swiping = false
+                    if (handled && event.actionMasked == android.view.MotionEvent.ACTION_UP &&
+                        event.rawX - downX >= dp(48)) setReply(quote)
+                    return@setOnTouchListener handled
+                }
+            }
+            swiping
+        }
     }
 
     private fun sendPrivateMessage(
@@ -2859,7 +2877,9 @@ class YellowSafetyActivity : AppCompatActivity() {
         refreshComposerAction()
         val input = privateInput
         val column = privateMessagesColumn ?: return
-        val pending = createText(message + "\nGönderiliyor…", 15f, Color.WHITE).apply {
+        val quote = replyQuote.takeIf { photo == null && voice == null && document == null }
+        val body = quote?.let { "> $it\n\n$message" } ?: message
+        val pending = createText(body + "\nGönderiliyor…", 15f, Color.WHITE).apply {
             gravity = Gravity.END
             tag = Long.MAX_VALUE
             setPadding(dp(12), dp(8), dp(12), dp(8))
@@ -2872,13 +2892,17 @@ class YellowSafetyActivity : AppCompatActivity() {
                 val tx = if (document != null) MatrixChatManager.enqueueDocument(applicationContext, connection.id, document, requireNotNull(session))
                     else if (voice != null) MatrixChatManager.enqueueVoice(applicationContext, connection.id, voice, requireNotNull(session))
                     else if (photo != null) MatrixChatManager.enqueuePhoto(applicationContext, connection.id, photo, requireNotNull(session))
-                    else MatrixChatManager.enqueueText(applicationContext, connection.id, message)
+                    else MatrixChatManager.enqueueText(applicationContext, connection.id, body)
                 if (tx !in echoedTransactions && privateInput === input) {
                     pendingSendViews[tx] = pending
                     queued = true
-                    pending.text = message + "\nGönderim kuyruğunda"
+                    pending.text = body + "\nGönderim kuyruğunda"
                 }
-                if (document == null && voice == null && photo == null && input?.text?.toString()?.trim() == message) input?.text?.clear()
+                if (document == null && voice == null && photo == null && privateInput === input &&
+                    input?.text?.toString()?.trim() == message) {
+                    input.text?.clear()
+                    if (replyQuote == quote) setReply(null)
+                }
             } catch (error: TimeoutCancellationException) {
                 Toast.makeText(this@YellowSafetyActivity, "Şifreli gönderim zaman aşımına uğradı.", Toast.LENGTH_LONG).show()
             } catch (error: CancellationException) {
