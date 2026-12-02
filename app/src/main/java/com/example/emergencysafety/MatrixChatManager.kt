@@ -418,9 +418,10 @@ internal object MatrixChatManager {
             }
         }
 
-    suspend fun sendReceipt(context: Context, connectionId: String, receipt: Receipt, ids: List<String>) {
+    suspend fun sendReceipt(context: Context, connectionId: String, receipt: Receipt, ids: List<String>,
+        expectedSession: String? = null) {
         require(ids.size in 1..50 && ids.all(::validEventId))
-        withVerifiedRoom(context, connectionId) { client, roomId ->
+        withVerifiedRoom(context, connectionId, expectedSession) { client, roomId ->
             val payload = (listOf(RECEIPT_PREFIX, receipt.name) + ids).joinToString("\n")
             client.room.sendMessage(roomId) {
                 content(RoomMessageEventContent.TextBased.Notice(payload))
@@ -437,11 +438,13 @@ internal object MatrixChatManager {
     private suspend fun withVerifiedRoom(
         context: Context,
         connectionId: String,
+        expectedSession: String? = null,
         action: suspend (MatrixClient, RoomId) -> Unit
     ) = withContext(Dispatchers.IO) {
         withTimeout(12_000L) {
             val app = context.applicationContext
             val session = requireNotNull(SecureSessionStore.getSessionId(app))
+            check(expectedSession == null || expectedSession == session) { "SESSION_CHANGED" }
             val client = MatrixClientManager.openForCurrentSession(app).getOrThrow()
             val (roomId, peer) = signalRoom(app, session, connectionId)
             checkTrust(app, client, peer)

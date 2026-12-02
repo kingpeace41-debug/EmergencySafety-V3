@@ -40,6 +40,9 @@ import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
 class MainActivity : AppCompatActivity() {
 
@@ -122,7 +125,7 @@ class MainActivity : AppCompatActivity() {
                             connection.errorStream
                         })?.bufferedReader()?.use { it.readText() }.orEmpty()
                         return status to response
-                    } finally {
+                   } finally {
                         connection.disconnect()
                     }
                 }
@@ -931,49 +934,75 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private var logoutInProgress = false
+
     private fun performLocalLogout() {
-        try {
-            SecureSessionStore.clearSession(applicationContext)
+        if (logoutInProgress) return
+        logoutInProgress = true
+        lifecycleScope.launch {
+            try {
+                val app = applicationContext
+                val previousSession = SecureSessionStore.getSessionId(app)
+                SecureSessionStore.clearSession(app)
+                UnseenActivity.clearNotifications(app)
+                if (previousSession != null) {
+                    try {
+                        try {
+                            MatrixSyncManager.stop(previousSession)
+                        } finally {
+                            MatrixClientManager.close(previousSession)
+                        }
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (_: Exception) {
+                        android.util.Log.w("MatrixSync", "Could not stop the previous session")
+                    }
+                }
 
-            val accountCleared = accountPreferences.edit()
-                .remove("account_email")
-                .remove("api_user_id")
-                .remove("api_username")
-                .remove("api_access_token")
-                .putBoolean("onboarding_completed", false)
-                .putBoolean("guest_mode", false)
-                .commit()
+                val accountCleared = accountPreferences.edit()
+                    .remove("account_email")
+                    .remove("api_user_id")
+                    .remove("api_username")
+                    .remove("api_access_token")
+                    .putBoolean("onboarding_completed", false)
+                    .putBoolean("guest_mode", false)
+                    .commit()
 
-            if (!accountCleared) {
+                if (!accountCleared) {
+                    Toast.makeText(
+                        this,
+                        "Hesap bilgileri temizlenemedi. Tekrar dene.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                    return@launch
+                }
+
+                MatrixSession.accessToken = null
+                MatrixSession.userId = null
+                MatrixSession.deviceId = null
+
+                val intent = Intent(
+                    this,
+                    AuthActivity::class.java
+                ).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_CLEAR_TASK
+                }
+
+                startActivity(intent)
+                finish()
+
+            } catch (error: CancellationException) {
+                throw error
+            } catch (e: Exception) {
                 Toast.makeText(
                     this,
-                    "Hesap bilgileri temizlenemedi. Tekrar dene.",
+                    "Çıkış sırasında bir hata oluştu. Tekrar dene.",
                     Toast.LENGTH_LONG
                 ).show()
-                return
+             } finally {
+                logoutInProgress = false
             }
-
-            MatrixSession.accessToken = null
-            MatrixSession.userId = null
-            MatrixSession.deviceId = null
-
-            val intent = Intent(
-                this,
-                AuthActivity::class.java
-            ).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or
-                    Intent.FLAG_ACTIVITY_CLEAR_TASK
-            }
-
-            startActivity(intent)
-            finish()
-
-        } catch (e: Exception) {
-            Toast.makeText(
-                this,
-                "Çıkış sırasında bir hata oluştu. Tekrar dene.",
-                Toast.LENGTH_LONG
-            ).show()
         }
     }
 
@@ -1050,7 +1079,11 @@ class MainActivity : AppCompatActivity() {
         if (badgeSession != null) Thread {
             val app = applicationContext
             ConnectionApi.getRequests(app).data?.let { items -> UnseenActivity.update(app, items.map { "invite:" + it.id }, false, badgeSession) }
-            ConnectionApi.getInbox(app, 50).data?.let { items -> UnseenActivity.update(app, items.filter { !it.isOutgoing && it.readAt.isNullOrBlank() && it.messageType !in setOf("emergency", "location") }.map { "legacy:" + it.id }, false, badgeSession) }
+            ConnectionApi.getInbox(app, 50).data.orEmpty().filter {
+                !it.isOutgoing && it.readAt.isNullOrBlank() && it.messageType !in setOf("emergency", "location")
+            }.groupBy { it.connectionId }.forEach { (connection, items) ->
+                UnseenActivity.update(app, items.map { "legacy:" + it.id }, false, badgeSession, connection)
+            }
         }.start()
 
         refreshReadinessPanel()

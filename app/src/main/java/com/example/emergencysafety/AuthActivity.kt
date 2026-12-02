@@ -214,12 +214,14 @@ class AuthActivity : AppCompatActivity() {
                 "Oturum yenilenemedi. Lütfen tekrar giriş yap."
 
             try {
+                val savedSession = SecureSessionStore.getSessionId(applicationContext)
                 val savedRefreshToken =
                     SecureSessionStore.getRefreshToken(
                         applicationContext
                     )
 
-                if (savedRefreshToken.isNullOrBlank()) {
+                if (savedSession == null || savedRefreshToken.isNullOrBlank() ||
+                    SecureSessionStore.getSessionId(applicationContext) != savedSession) {
                     errorMessage =
                         "Kayıtlı oturum anahtarı bulunamadı. Lütfen tekrar giriş yap."
                 } else {
@@ -253,13 +255,12 @@ class AuthActivity : AppCompatActivity() {
                             errorMessage =
                                 "Sunucu oturum yenileme bilgilerini eksik gönderdi."
                         } else {
-                            SecureSessionStore.updateTokens(
+                            restored = SecureSessionStore.updateTokens(
                                 applicationContext,
                                 newAccessToken,
-                                newRefreshToken
+                                newRefreshToken,
+                                savedSession
                             )
-
-                            restored = true
                         }
                     }
                 }

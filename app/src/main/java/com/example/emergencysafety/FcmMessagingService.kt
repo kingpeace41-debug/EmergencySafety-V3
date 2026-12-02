@@ -25,12 +25,6 @@ import com.google.firebase.messaging.RemoteMessage
 class FcmMessagingService : FirebaseMessagingService() {
 
     companion object {
-        private const val MESSAGE_CHANNEL_ID =
-            "emergency_safety_messages"
-
-        private const val MESSAGE_CHANNEL_NAME =
-            "Emergency Safety Bildirimleri"
-
         private const val EMERGENCY_CHANNEL_ID =
             "es_emergency_alerts_v1"
 
@@ -70,37 +64,17 @@ class FcmMessagingService : FirebaseMessagingService() {
         val type = message.data["type"]
         if (type == "message_request" || type == "message_request_accepted") {
             if (SecureSessionStore.getSessionId(applicationContext) == null) return
-            createMessageNotificationChannel()
             val accepted = type == "message_request_accepted"
             val connection = message.data["connectionId"].orEmpty()
             if (accepted && !Regex("^[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}$").matches(connection)) return
             val activityId = if (accepted) "accepted:$connection" else
                 "invite:" + message.data["requestId"].orEmpty().ifBlank { connection }
-            if (!activityId.endsWith(":")) UnseenActivity.update(this, listOf(activityId), false, connection = connection)
-            if (!notificationsAllowed()) return
-            val id = if (accepted) ("accepted:" + connection).hashCode()
-                else ("request:" + message.data["requestId"].orEmpty()).hashCode()
-            val target = Intent(this, YellowSafetyActivity::class.java)
-                .apply {
-                    if (accepted) {
-                        putExtra("connectionId", connection)
-                        putExtra("matrixNotification", true)
-                    } else putExtra("messageRequestNotification", true)
-                }
-                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            val pending = PendingIntent.getActivity(this, id, target, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-            val name = ContactNames.getSavedName(this, message.data["senderEmail"].orEmpty())
-                ?.takeIf { it.isNotBlank() && !it.contains('@') }
-            val label = if (accepted) {
-                name?.let { "$it mesaj isteğini kabul etti." } ?: "Mesaj isteğin kabul edildi."
-            } else {
-                name?.let { "$it sana mesaj isteği gönderdi." } ?: "Yeni bir mesaj isteğin var."
+            if (!activityId.endsWith(":")) {
+                val name = ContactNames.getSavedName(this, message.data["senderEmail"].orEmpty())
+                    ?.takeIf { it.isNotBlank() && !it.contains('@') }
+                UnseenActivity.update(this, listOf(activityId), false, connection = connection,
+                    alert = true, name = name)
             }
-            UnseenActivity.post(this, activityId, NotificationCompat.Builder(this, MESSAGE_CHANNEL_ID)
-                .setSmallIcon(R.drawable.ic_notification_wolf)
-                .setContentTitle("EmergencySafety").setContentText(label)
-                .setPriority(NotificationCompat.PRIORITY_HIGH)
-                .setContentIntent(pending).setAutoCancel(true).build())
             return
         }
         if (message.data["type"] == "matrix_wake") {
@@ -201,22 +175,11 @@ class FcmMessagingService : FirebaseMessagingService() {
             return
         }
 
-        if (messageId.isNotBlank()) UnseenActivity.update(this, listOf("legacy:$messageId"), false, connection = connectionId)
-        if (
-            ActiveChatTracker.isChatVisible(connectionId)
-        ) {
-            acknowledgeDelivery(messageId)
-            return
+        if (messageId.isNotBlank()) {
+            UnseenActivity.update(this, listOf("legacy:$messageId"), false, connection = connectionId,
+                alert = !ActiveChatTracker.isChatVisible(connectionId),
+                name = senderDisplayName(senderUsername, senderEmail, connectionId))
         }
-
-        showPrivateNotification(
-            messageId = messageId,
-            senderUsername = senderUsername,
-            senderEmail = senderEmail,
-            messagePreview = messagePreview,
-            connectionId = connectionId
-        )
-
         acknowledgeDelivery(messageId)
     }
 
@@ -318,37 +281,6 @@ class FcmMessagingService : FirebaseMessagingService() {
             ?: "Yeni mesaj"
     }
 
-    private fun createChatIntent(
-        connectionId: String
-    ): Intent {
-        return Intent(
-            this,
-            YellowSafetyActivity::class.java
-        ).apply {
-            flags =
-                Intent.FLAG_ACTIVITY_NEW_TASK or
-                    Intent.FLAG_ACTIVITY_CLEAR_TOP
-
-            putExtra(
-                "connectionId",
-                connectionId
-            )
-        }
-    }
-
-    private fun createPendingIntent(
-        connectionId: String,
-        notificationId: Int
-    ): PendingIntent {
-        return PendingIntent.getActivity(
-            this,
-            notificationId,
-            createChatIntent(connectionId),
-            PendingIntent.FLAG_UPDATE_CURRENT or
-                PendingIntent.FLAG_IMMUTABLE
-        )
-    }
-
     private fun createEmergencyPendingIntent(
         notificationId: Int
     ): PendingIntent {
@@ -369,73 +301,6 @@ class FcmMessagingService : FirebaseMessagingService() {
             PendingIntent.FLAG_UPDATE_CURRENT or
                 PendingIntent.FLAG_IMMUTABLE
         )
-    }
-
-    private fun showPrivateNotification(
-        messageId: String,
-        senderUsername: String,
-        senderEmail: String,
-        messagePreview: String,
-        connectionId: String
-    ) {
-        if (!notificationsAllowed()) return
-
-        createMessageNotificationChannel()
-
-        val notificationKey =
-            connectionId.ifBlank {
-                System.currentTimeMillis().toString()
-            }
-
-        val notificationId =
-            notificationKey.hashCode()
-
-        val title = senderDisplayName(
-            senderUsername,
-            senderEmail,
-            connectionId
-        )
-
-        val preview =
-            messagePreview.ifBlank {
-                "Yeni mesajınız var."
-            }
-
-        val notification =
-            NotificationCompat.Builder(
-                this,
-                MESSAGE_CHANNEL_ID
-            )
-                .setSmallIcon(
-                    R.drawable.ic_notification_wolf
-                )
-                .setContentTitle(title)
-                .setContentText(preview)
-                .setStyle(
-                    NotificationCompat.BigTextStyle()
-                        .bigText(preview)
-                )
-                .setPriority(
-                    NotificationCompat.PRIORITY_HIGH
-                )
-                .setCategory(
-                    NotificationCompat.CATEGORY_MESSAGE
-                )
-                .setAutoCancel(true)
-                .setContentIntent(
-                    createPendingIntent(
-                        connectionId,
-                        notificationId
-                    )
-                )
-                .setDefaults(
-                    NotificationCompat.DEFAULT_SOUND or
-                        NotificationCompat.DEFAULT_VIBRATE
-                )
-                .build()
-
-        if (messageId.isNotBlank()) UnseenActivity.post(this, "legacy:$messageId", notification)
-        else postNotification(notificationId, notification)
     }
 
     private fun showEmergencyNotification(
@@ -514,28 +379,6 @@ class FcmMessagingService : FirebaseMessagingService() {
                 )
         } catch (_: SecurityException) {
             // Bildirim izni yoksa uygulama kapanmaz.
-        }
-    }
-
-    private fun createMessageNotificationChannel() {
-        if (
-            Build.VERSION.SDK_INT >=
-                Build.VERSION_CODES.O
-        ) {
-            val channel = NotificationChannel(
-                MESSAGE_CHANNEL_ID,
-                MESSAGE_CHANNEL_NAME,
-                NotificationManager.IMPORTANCE_HIGH
-            ).apply {
-                description =
-                    "Yeni özel mesaj bildirimleri"
-
-                enableVibration(true)
-            }
-
-            getSystemService(
-                NotificationManager::class.java
-            ).createNotificationChannel(channel)
         }
     }
 

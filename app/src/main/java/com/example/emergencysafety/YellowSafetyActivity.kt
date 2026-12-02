@@ -739,7 +739,13 @@ class YellowSafetyActivity : AppCompatActivity() {
         setIntent(newIntent)
         if (openRequestsFromNotification(newIntent)) return
         val target = newIntent.getStringExtra("connectionId")?.trim().orEmpty()
-        if (target.isEmpty()) return
+        if (target.isEmpty()) {
+            if (newIntent.getBooleanExtra("notificationConversationList", false) && isRegisteredUser()) {
+                pendingNotificationConnectionId = ""
+                showConversationList()
+            }
+            return
+        }
         if (isMatrixChat && activePrivateConnection?.id == target &&
             newIntent.getBooleanExtra("matrixNotification", false) && matrixChatReady) {
             consumeCallAction()

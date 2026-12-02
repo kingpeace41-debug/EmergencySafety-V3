@@ -18,6 +18,7 @@ import okio.Path.Companion.toPath
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -34,7 +35,7 @@ internal object MatrixClientManager {
                     val app = context.applicationContext
                     val sessionId = requireNotNull(SecureSessionStore.getSessionId(app))
                     require(Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$").matches(sessionId))
-                    check(activeSessionId == null || activeSessionId == sessionId)
+                    if (activeSessionId != null && activeSessionId != sessionId) closeLocked()
                     activeClient?.let { return@runCatching it }
                     val database = File(app.noBackupFilesDir, "matrix/$sessionId/matrix.db")
                     val client = if (database.exists()) {
@@ -89,6 +90,17 @@ internal object MatrixClientManager {
                 }
             }
         }
+
+    suspend fun close(session: String): Unit = withContext(Dispatchers.IO) {
+        clientLock.withLock { if (activeSessionId == session) closeLocked() }
+    }
+
+    private suspend fun closeLocked() {
+        val previous = activeClient
+        activeClient = null
+        activeSessionId = null
+        previous?.let { withTimeoutOrNull(15000L) { it.closeSuspending() } }
+    }
 
     internal data class StorageModules(
         val repositories: RepositoriesModule,

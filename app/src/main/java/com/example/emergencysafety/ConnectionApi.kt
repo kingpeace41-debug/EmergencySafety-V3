@@ -913,6 +913,8 @@ internal object ConnectionApi {
 
         val appContext = context.applicationContext
 
+        val session = SecureSessionStore.getSessionId(appContext)
+            ?: return errorResponse("Yeniden giriş yapman gerekiyor.")
         var token = try {
             SecureSessionStore.getAccessToken(appContext)
         } catch (_: Exception) {
@@ -923,7 +925,8 @@ internal object ConnectionApi {
             Log.w(TAG, "İstek öncesi access token boş; yenileme deneniyor.")
             token = refreshAccessToken(
                 appContext,
-                ""
+                "",
+                session
             )
         }
 
@@ -933,6 +936,7 @@ internal object ConnectionApi {
             )
         }
 
+        if (SecureSessionStore.getSessionId(appContext) != session) return errorResponse("Oturum değişti.")
         val firstAttempt = executeAuthorizedRequest(
             path = path,
             method = method,
@@ -940,6 +944,7 @@ internal object ConnectionApi {
             accessToken = token
         )
 
+        if (SecureSessionStore.getSessionId(appContext) != session) return errorResponse("Oturum değişti.")
         if (firstAttempt.statusCode != 401) {
             return firstAttempt.json
         }
@@ -948,7 +953,8 @@ internal object ConnectionApi {
 
         val newToken = refreshAccessToken(
             appContext,
-            token
+            token,
+            session
         )
 
         if (newToken.isNullOrBlank()) {
@@ -960,6 +966,7 @@ internal object ConnectionApi {
 
         Log.i(TAG, "Token yenilendi; korumalı istek bir kez tekrarlanıyor.")
 
+        if (SecureSessionStore.getSessionId(appContext) != session) return errorResponse("Oturum değişti.")
         val secondAttempt = executeAuthorizedRequest(
             path = path,
             method = method,
@@ -967,17 +974,20 @@ internal object ConnectionApi {
             accessToken = newToken
         )
 
-        return secondAttempt.json
+        return if (SecureSessionStore.getSessionId(appContext) == session) secondAttempt.json
+        else errorResponse("Oturum değişti.")
     }
 
     private fun refreshAccessToken(
         context: Context,
-        rejectedAccessToken: String
+        rejectedAccessToken: String,
+        expectedSession: String
     ): String? {
 
         synchronized(refreshLock) {
 
             try {
+                if (SecureSessionStore.getSessionId(context) != expectedSession) return null
                 val currentAccessToken =
                     SecureSessionStore.getAccessToken(context)
 
@@ -991,6 +1001,7 @@ internal object ConnectionApi {
                 val refreshToken =
                     SecureSessionStore.getRefreshToken(context)
 
+                if (SecureSessionStore.getSessionId(context) != expectedSession) return null
                 if (refreshToken.isNullOrBlank()) {
                     Log.e(TAG, "Refresh token cihazda bulunamadı veya çözülemedi.")
                     return null
@@ -1041,11 +1052,12 @@ internal object ConnectionApi {
                     return null
                 }
 
-                SecureSessionStore.updateTokens(
+                if (!SecureSessionStore.updateTokens(
                     context,
                     newAccessToken,
-                    newRefreshToken
-                )
+                    newRefreshToken,
+                    expectedSession
+                )) return null
 
                 Log.i(TAG, "Yeni tokenlar güvenli alana kaydedildi.")
 

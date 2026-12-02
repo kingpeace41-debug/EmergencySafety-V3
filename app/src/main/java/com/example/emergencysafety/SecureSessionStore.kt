@@ -121,8 +121,9 @@ object SecureSessionStore {
     fun updateTokens(
         context: Context,
         accessToken: String,
-        refreshToken: String
-    ) {
+        refreshToken: String,
+        expectedSession: String
+    ): Boolean {
         require(accessToken.isNotBlank()) {
             "Access token boş olamaz."
         }
@@ -131,7 +132,8 @@ object SecureSessionStore {
             "Refresh token boş olamaz."
         }
 
-        synchronized(lock) {
+        return synchronized(lock) {
+            if (readEncryptedValue(context, SESSION_ID_KEY) != expectedSession) return@synchronized false
             val encryptedAccessToken = encrypt(accessToken)
             val encryptedRefreshToken = encrypt(refreshToken)
 
@@ -139,6 +141,7 @@ object SecureSessionStore {
                 .putString(ACCESS_TOKEN_KEY, encryptedAccessToken)
                 .putString(REFRESH_TOKEN_KEY, encryptedRefreshToken)
                 .apply()
+            true
         }
     }
 
@@ -160,6 +163,16 @@ object SecureSessionStore {
             }
         }
     }
+
+    internal fun protectNotificationReply(context: Context, session: String, text: String): String? =
+        synchronized(lock) {
+            if (readEncryptedValue(context, SESSION_ID_KEY) == session) encrypt(text) else null
+        }
+
+    internal fun openNotificationReply(context: Context, session: String, encrypted: String): String? =
+        synchronized(lock) {
+            if (readEncryptedValue(context, SESSION_ID_KEY) == session) decrypt(encrypted) else null
+        }
 
     private fun preferences(context: Context) =
         context.applicationContext.getSharedPreferences(

@@ -7,6 +7,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 
 // Shared foreground pilot lifecycle. Not a background delivery guarantee.
 internal object MatrixSyncManager {
@@ -18,7 +19,7 @@ internal object MatrixSyncManager {
         lock.withLock {
             val app = context.applicationContext
             val session = requireNotNull(SecureSessionStore.getSessionId(app))
-            check(ownerSession == null || ownerSession == session) { "SYNC_SESSION_CHANGED" }
+            if (ownerSession != null && ownerSession != session) stopLocked()
             val existing = client
             if (existing != null && ownerSession == session && existing.syncState.value in setOf(
                     de.connect2x.trixnity.clientserverapi.client.SyncState.RUNNING,
@@ -38,11 +39,14 @@ internal object MatrixSyncManager {
         }
     }
 
-    suspend fun stop(): Unit = withContext(Dispatchers.IO) {
-        lock.withLock {
-            client?.let { withTimeout(15000L) { it.cancelSync() } }
-            client = null
-            ownerSession = null
-        }
+    suspend fun stop(session: String): Unit = withContext(Dispatchers.IO) {
+        lock.withLock { if (ownerSession == session) stopLocked() }
+    }
+
+    private suspend fun stopLocked() {
+        val previous = client
+        client = null
+        ownerSession = null
+        previous?.let { withTimeoutOrNull(15000L) { it.cancelSync() } }
     }
 }

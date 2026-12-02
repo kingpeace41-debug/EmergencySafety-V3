@@ -28,16 +28,16 @@ internal object CallAlerts {
         val incoming = kind == "invite" || kind == "videoInvite"
         val prefs = context.getSharedPreferences("handled_calls", 0)
         if (incoming && (remaining <= 0 || prefs.contains(id))) return
-        if (kind == "end") { silence(context, id); return }
-        if (!incoming) silence(context, id)
-        if (kind.endsWith("Connected") || kind.endsWith("Failed")) { manager(context).cancel(id, 2); return }
+        if (!incoming) {
+            silence(context, id)
+            return
+        }
         val video = kind.startsWith("video")
-        val channel = if (incoming) "es_ringing_calls_v1" else "es_missed_calls_v1"
+        val channel = "es_ringing_calls_v1"
         val tone = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
         if (Build.VERSION.SDK_INT >= 26) {
-            val config = NotificationChannel(channel, if (incoming) "Gelen aramalar" else "Cevapsız aramalar",
-                NotificationManager.IMPORTANCE_HIGH)
-            if (incoming) config.setSound(tone, AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE).build())
+            val config = NotificationChannel(channel, "Gelen aramalar", NotificationManager.IMPORTANCE_HIGH)
+            config.setSound(tone, AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE).build())
             manager(context).createNotificationChannel(config)
         }
         val intent = Intent(context, YellowSafetyActivity::class.java)
@@ -52,7 +52,7 @@ internal object CallAlerts {
         val type = if (video) "görüntülü arama" else "sesli arama"
         val notification = NotificationCompat.Builder(context, channel)
             .setContentTitle(name(context, connection)).setSmallIcon(R.drawable.ic_notification_wolf)
-            .setContentText(if (incoming) "Gelen $type · Yanıtlamak için dokun" else "Cevapsız $type · Geri aramak için dokun")
+            .setContentText("Gelen $type · Yanıtlamak için dokun")
             .setPriority(NotificationCompat.PRIORITY_HIGH).setCategory(NotificationCompat.CATEGORY_CALL)
             .setContentIntent(pending).setAutoCancel(true).setOnlyAlertOnce(true)
         val person = Person.Builder().setName(name(context, connection))
@@ -60,16 +60,14 @@ internal object CallAlerts {
                 ?: IconCompat.createWithResource(context, R.drawable.ic_app_logo))
             .build()
         if (avatar != null) notification.setLargeIcon(avatar)
-        if (incoming) notification
+        notification
             .setStyle(NotificationCompat.CallStyle.forIncomingCall(person, action("decline"), action("answer"))
                 .setIsVideo(video))
             .setOngoing(true).setAutoCancel(false)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setSound(tone).setTimeoutAfter(remaining)
         val built = notification.build()
-        if (incoming) built.flags = built.flags or Notification.FLAG_INSISTENT
-        if (incoming) {
-            try { manager(context).notify(id, 1, built) } catch (_: SecurityException) {}
-        } else UnseenActivity.post(context, "missed:$id", built)
+        built.flags = built.flags or Notification.FLAG_INSISTENT
+        try { manager(context).notify(id, 1, built) } catch (_: SecurityException) {}
     }
 }

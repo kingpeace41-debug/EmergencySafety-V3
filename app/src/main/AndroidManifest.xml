@@ -147,6 +147,10 @@
             </intent-filter>
         </service>
 
+        <receiver
+            android:name=".MatrixNotificationReplyReceiver"
+            android:exported="false" />
+
         <provider android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.chatphotos" android:exported="false"
             android:grantUriPermissions="true">
