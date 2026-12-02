@@ -99,14 +99,13 @@ class VoiceTriggerService : Service() {
     private fun startForegroundMonitoring() {
         val zones = SafeZone.load(this)
         val trackZones = zones.isNotEmpty() && granted(Manifest.permission.ACCESS_FINE_LOCATION)
-        val capture = preferences.getBoolean("emergency_media_enabled", false)
         val notification = listeningNotification("Sesli komut motoru hazırlanıyor…")
         createVoiceChannel()
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 val microphone = ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
                 val extraLocation = if (trackZones) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0
-                val extraCamera = if (capture && granted(Manifest.permission.CAMERA))
+                val extraCamera = if (granted(Manifest.permission.CAMERA))
                     ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA else 0
                 try {
                     startForeground(1, notification, microphone or extraLocation or extraCamera)
@@ -116,7 +115,7 @@ class VoiceTriggerService : Service() {
                 }
             } else {
                 startForeground(1, notification)
-                cameraArmed = capture && granted(Manifest.permission.CAMERA)
+                cameraArmed = granted(Manifest.permission.CAMERA)
             }
         } catch (error: RuntimeException) {
             Log.e("EmergencySafety", "Mikrofon servisi başlatılamadı.", error)
@@ -350,15 +349,13 @@ class VoiceTriggerService : Service() {
     }
 
     private fun startEmergencyMedia(recipients: List<String>) {
-        if (!redCodeInProgress || recipients.isEmpty() ||
-            !preferences.getBoolean("emergency_media_enabled", false)) return
+        if (!redCodeInProgress || recipients.isEmpty()) return
         val app = applicationContext
         val session = SecureSessionStore.getSessionId(app) ?: return
         captureJob?.cancel()
         captureJob = serviceScope.launch {
             delay(60_000)
-            while (isActive && redCodeInProgress && session == SecureSessionStore.getSessionId(app) &&
-                preferences.getBoolean("emergency_media_enabled", false)) {
+            while (isActive && redCodeInProgress && session == SecureSessionStore.getSessionId(app)) {
                 val started = android.os.SystemClock.elapsedRealtime()
                 val media = coroutineScope {
                     val sound = async {
@@ -380,7 +377,6 @@ class VoiceTriggerService : Service() {
                     } else emptyList()
                     sound.await() to photos
                 }
-                if (!preferences.getBoolean("emergency_media_enabled", false)) break
                 for (recipient in recipients) {
                     try {
                         withTimeout(45_000) {

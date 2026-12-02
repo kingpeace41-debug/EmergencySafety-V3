@@ -44,6 +44,14 @@ class MainActivity : AppCompatActivity() {
 
     private var profilePreview: ImageView? = null
 
+    private val emergencyCameraPermission = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        AppPermissionManager.recordPermissionResults(this, arrayOf(Manifest.permission.CAMERA),
+            intArrayOf(if (granted) PackageManager.PERMISSION_GRANTED else PackageManager.PERMISSION_DENIED))
+        activateVoiceService()
+    }
+
     private val selectProfilePhoto = registerForActivityResult(
         ActivityResultContracts.GetContent()
     ) { uri ->
@@ -1169,9 +1177,9 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(18), dp(20), dp(14))
             background = GradientDrawable().apply {
-                setColor(Color.rgb(16, 27, 48))
+                setColor(Color.rgb(46, 15, 19))
                 cornerRadius = dp(18).toFloat()
-                setStroke(dp(1), Color.rgb(76, 93, 121))
+                setStroke(dp(1), Color.rgb(230, 98, 105))
             }
         }
 
@@ -1231,7 +1239,7 @@ class MainActivity : AppCompatActivity() {
 
             ÖNEMLİ GÜVENLİK UYARISI
 
-            Siren tek başına yetkililere konum veya yardım çağrısı göndermez. Konum paylaşımı, otomatik fotoğraf çekimi ve ses kaydı bu talimatta etkin özellikler olarak belirtilmemektedir.
+            Siren tek başına yetkililere konum veya yardım çağrısı göndermez. Sesle acil durum başlatıldığında seçtiğiniz kişilere mesaj ve canlı konum gönderilir. Mesajdan bir dakika sonra 30 saniyelik ses kaydı başlar. Kamera izni varsa ön ve arka kameradan birer fotoğraf alınır. Kayıtlar ve fotoğraflar şifreli sohbetten gönderilir. Protokol bitene kadar işlem beş dakikada bir tekrarlanır.
 
             Uygulama resmî acil yardım hizmetlerinin yerine geçmez ve yardımın ulaşacağını garanti etmez. Hayati tehlike durumunda Türkiye'de 112 Acil Çağrı Merkezi'ni arayın.
         """.trimIndent()
@@ -1322,11 +1330,11 @@ class MainActivity : AppCompatActivity() {
         val permission = Manifest.permission.RECORD_AUDIO
 
         if (AppPermissionManager.isGranted(this, permission)) {
-            activateVoiceService()
+            checkEmergencyCameraPermission()
             return
         }
 
-        AlertDialog.Builder(this, R.style.RedSafetyDialog)
+        android.app.AlertDialog.Builder(this, R.style.RedSafetyDialog)
             .setTitle("Sesli dinleme için izin gerekli")
             .setMessage("Bu özelliği kullanabilmek için mikrofon izni ver.")
             .setNegativeButton("Vazgeç", null)
@@ -1348,7 +1356,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showMicrophoneSettingsDialog() {
-        AlertDialog.Builder(this)
+        android.app.AlertDialog.Builder(this, R.style.RedSafetyDialog)
             .setTitle("Mikrofon izni kapalı")
             .setMessage(
                 "Mikrofon izni daha önce kalıcı olarak reddedilmiş " +
@@ -1366,6 +1374,26 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
+    private fun checkEmergencyCameraPermission() {
+        val permission = Manifest.permission.CAMERA
+        if (AppPermissionManager.isGranted(this, permission) || !packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)) {
+            activateVoiceService()
+            return
+        }
+        val openSettings = AppPermissionManager.shouldOpenSettings(this, permission)
+        android.app.AlertDialog.Builder(this, R.style.RedSafetyDialog)
+            .setTitle("Acil durum fotoğrafları için kamera izni")
+            .setMessage("Sesle acil durum başlatıldığında uygulama, seçtiğin kişilere ses kaydı ve kamera izni varsa fotoğraf gönderir.")
+            .setNegativeButton("Dinlemeyi aç") { _, _ -> activateVoiceService() }
+            .setPositiveButton(if (openSettings) "Ayarları aç" else "İzin ver") { _, _ ->
+                if (openSettings) {
+                    startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+                } else {
+                    emergencyCameraPermission.launch(permission)
+                }
+            }.show()
+    }
+
     private fun activateVoiceService() {
         getSharedPreferences("AppSettings", Context.MODE_PRIVATE)
             .edit()
@@ -1377,7 +1405,7 @@ class MainActivity : AppCompatActivity() {
         updateWolfImage(true)
         val settings = getSharedPreferences("AppSettings", MODE_PRIVATE)
         if (!settings.getBoolean("task_clear_guidance_seen", false)) {
-            AlertDialog.Builder(this, R.style.RedSafetyDialog)
+            android.app.AlertDialog.Builder(this, R.style.RedSafetyDialog)
                 .setTitle("Sesli dinlemeyi açık tut")
                 .setMessage("Telefonun Son Uygulamalar ekranında Tümünü Kapat işlemi veya Zorla Durdur, sesli dinlemeyi sona erdirebilir. Kalıcı dinleme bildirimi kaybolursa Emergency Safety’yi yeniden açıp dinlemeyi kontrol et.")
                 .setPositiveButton("Anladım") { _, _ ->
@@ -1528,7 +1556,7 @@ class MainActivity : AppCompatActivity() {
             )
 
             if (permissionGranted) {
-                activateVoiceService()
+                checkEmergencyCameraPermission()
             } else {
                 Toast.makeText(
                     this,

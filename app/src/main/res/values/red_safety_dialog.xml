@@ -1,5 +1,7 @@
 <resources>
     <style name="RedSafetyDialog" parent="@android:style/Theme.Material.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/red_dialog_panel</item>
+        <item name="android:colorBackgroundFloating">#2E0F13</item>
         <item name="android:colorAccent">#FFAAAA</item>
         <item name="android:colorBackground">#341014</item>
         <item name="android:textColorPrimary">#FFFFFF</item>

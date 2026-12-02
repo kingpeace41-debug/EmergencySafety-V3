@@ -8,6 +8,11 @@ import android.content.pm.PackageManager
 import android.graphics.Color
 import android.location.Location
 import android.os.Bundle
+import android.view.ViewGroup
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -22,6 +27,7 @@ import com.google.android.gms.location.Priority
 import com.google.android.gms.tasks.CancellationTokenSource
 import org.json.JSONArray
 import org.json.JSONObject
+import org.json.JSONTokener
 
 internal data class SafeZone(val name: String, val latitude: Double, val longitude: Double) {
     fun distance(location: Location): Float = FloatArray(1).also {
@@ -90,22 +96,36 @@ class SafeZonesActivity : AppCompatActivity() {
             textSize = 15f
         })
         zones.forEachIndexed { index, zone ->
-            rows.addView(Button(this).apply {
-                text = zone.name + " · Kaldır"
-                setOnClickListener {
-                    AlertDialog.Builder(this@SafeZonesActivity, R.style.RedSafetyDialog)
-                        .setTitle(zone.name + " kaldırılsın mı?")
-                        .setNegativeButton("Vazgeç", null)
-                        .setPositiveButton("Kaldır") { _, _ ->
-                            SafeZone.save(this@SafeZonesActivity, zones.filterIndexed { i, _ -> i != index })
-                            render()
-                        }.show()
-                }
-            })
+            addAction(zone.name + " · Kaldır") {
+                AlertDialog.Builder(this, R.style.RedSafetyDialog)
+                    .setTitle(zone.name + " kaldırılsın mı?")
+                    .setNegativeButton("Vazgeç", null)
+                    .setPositiveButton("Kaldır") { _, _ ->
+                        SafeZone.save(this, zones.filterIndexed { i, _ -> i != index })
+                        render()
+                    }.show()
+            }
         }
-        if (zones.size < SafeZone.MAX) rows.addView(Button(this).apply {
-            text = "Bulunduğum konumu ekle"
-            setOnClickListener { add() }
+        if (zones.size < SafeZone.MAX) {
+            addAction("Bulunduğum konum") { add() }
+            addAction("Haritadan seç") { openMap() }
+        }
+    }
+
+    private fun dp(value: Int) = (value * resources.displayMetrics.density + 0.5f).toInt()
+
+    private fun redButton(label: String, action: () -> Unit) = Button(this).apply {
+        text = label
+        isAllCaps = false
+        minHeight = dp(48)
+        setTextColor(Color.WHITE)
+        setBackgroundResource(R.drawable.red_action_button)
+        setOnClickListener { action() }
+    }
+
+    private fun addAction(label: String, action: () -> Unit) {
+        rows.addView(redButton(label, action), LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = dp(10)
         })
     }
 
@@ -116,16 +136,103 @@ class SafeZonesActivity : AppCompatActivity() {
             permissions.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
             return
         }
+        askName(::saveHere)
+    }
+
+    private fun askName(save: (String) -> Unit) {
         val input = EditText(this).apply {
             hint = "Örneğin Ev"
             setSingleLine()
             filters = arrayOf(android.text.InputFilter.LengthFilter(40))
         }
-        AlertDialog.Builder(this, R.style.RedSafetyDialog).setTitle("Güvenli bölge adı")
-            .setView(input).setNegativeButton("Vazgeç", null).setPositiveButton("Konumu kaydet") { _, _ ->
-                val label = input.text.toString().trim()
-                if (label.isNotEmpty()) saveHere(label)
-            }.show()
+        val dialog = AlertDialog.Builder(this, R.style.RedSafetyDialog)
+            .setTitle("Güvenli bölge adı")
+            .setView(input)
+            .setNegativeButton("Vazgeç", null)
+            .setPositiveButton("Kaydet", null)
+            .show()
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val name = input.text.toString().trim()
+            if (name.isEmpty()) {
+                input.error = "Bir ad yaz."
+            } else {
+                dialog.dismiss()
+                save(name)
+            }
+        }
+    }
+
+    @SuppressLint("SetJavaScriptEnabled", "MissingPermission")
+    private fun openMap() {
+        if (SafeZone.load(this).size >= SafeZone.MAX) return
+        val centerRequest = CancellationTokenSource()
+        val map = WebView(this).apply {
+            setBackgroundColor(Color.rgb(35, 20, 23))
+            settings.javaScriptEnabled = true
+            settings.allowFileAccess = false
+            settings.allowContentAccess = false
+            settings.domStorageEnabled = false
+            settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean = true
+
+                override fun onPageFinished(view: WebView, url: String) {
+                    val firstZone = SafeZone.load(this@SafeZonesActivity).firstOrNull()
+                    if (firstZone != null) {
+                        view.evaluateJavascript("window.centerMap && window.centerMap(${firstZone.latitude}, ${firstZone.longitude})", null)
+                    } else if (AppPermissionManager.hasLocationPermission(this@SafeZonesActivity)) {
+                        LocationServices.getFusedLocationProviderClient(this@SafeZonesActivity)
+                            .getCurrentLocation(Priority.PRIORITY_BALANCED_POWER_ACCURACY, centerRequest.token)
+                            .addOnSuccessListener { location ->
+                                if (location != null && !centerRequest.token.isCancellationRequested) {
+                                    view.evaluateJavascript("window.centerMap && window.centerMap(${location.latitude}, ${location.longitude})", null)
+                                }
+                            }
+                    }
+                }
+            }
+        }
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(10), dp(6), dp(10), dp(6))
+            addView(map, LinearLayout.LayoutParams(-1, (resources.displayMetrics.heightPixels * 0.51f).toInt()))
+        }
+        val dialog = AlertDialog.Builder(this, R.style.RedSafetyDialog)
+            .setTitle("Haritadan güvenli bölge seç")
+            .setMessage("Haritayı yakınlaştır ve güvenli bölgenin merkezine dokun.")
+            .setView(panel)
+            .setNegativeButton("Vazgeç", null)
+            .create()
+        panel.addView(redButton("İşaretli konumu kullan") {
+            map.evaluateJavascript("window.selectedPoint ? window.selectedPoint() : null") { value ->
+                if (!dialog.isShowing) return@evaluateJavascript
+                val point = runCatching { JSONTokener(value).nextValue() as? JSONArray }.getOrNull()
+                val lat = point?.optDouble(0) ?: Double.NaN
+                val lon = point?.optDouble(1) ?: Double.NaN
+                if (lat !in -90.0..90.0 || lon !in -180.0..180.0) {
+                    Toast.makeText(this, "Önce haritada bir noktaya dokun.", Toast.LENGTH_SHORT).show()
+                } else {
+                    dialog.dismiss()
+                    askName { name -> saveZone(name, lat, lon) }
+                }
+            }
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+        dialog.setOnDismissListener {
+            centerRequest.cancel()
+            map.stopLoading()
+            (map.parent as? ViewGroup)?.removeView(map)
+            map.destroy()
+        }
+        dialog.show()
+        val html = assets.open("safe_zone_map.html").bufferedReader().use { it.readText() }
+        map.loadDataWithBaseURL("https://emergency-safety.com/", html, "text/html", "UTF-8", null)
+    }
+
+    private fun saveZone(name: String, latitude: Double, longitude: Double) {
+        val zones = SafeZone.load(this)
+        if (zones.size >= SafeZone.MAX) return
+        SafeZone.save(this, zones + SafeZone(name, latitude, longitude))
+        render()
     }
 
     @SuppressLint("MissingPermission")
@@ -138,12 +245,10 @@ class SafeZonesActivity : AppCompatActivity() {
                 obtainingLocation = null
                 if (isDestroyed || isFinishing || pending.token.isCancellationRequested) return@addOnCompleteListener
                 val location = if (result.isSuccessful) result.result else null
-                val zones = SafeZone.load(this)
                 if (location == null || !location.hasAccuracy() || location.accuracy > 60f) {
                     Toast.makeText(this, "Kesin konum alınamadı. Konumu açıp tekrar dene.", Toast.LENGTH_LONG).show()
-                } else if (zones.size < SafeZone.MAX) {
-                    SafeZone.save(this, zones + SafeZone(name, location.latitude, location.longitude))
-                    render()
+                } else {
+                    saveZone(name, location.latitude, location.longitude)
                 }
             }
     }
