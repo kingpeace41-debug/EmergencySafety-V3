@@ -935,6 +935,14 @@ class MainActivity : AppCompatActivity() {
             try {
                 val app = applicationContext
                 val previousSession = SecureSessionStore.getSessionId(app)
+                val previousUser = SecureSessionStore.getUserId(app)
+                if (previousSession != null && previousUser != null) {
+                    try {
+                        MatrixClientManager.rememberStorage(app, previousUser, previousSession)
+                    } catch (_: Exception) {
+                        android.util.Log.w("MatrixSession", "Could not remember the device storage")
+                    }
+                }
                 EmergencyMediaConsent.revoke(app)
                 SecureSessionStore.clearSession(app)
                 UnseenActivity.clearNotifications(app)

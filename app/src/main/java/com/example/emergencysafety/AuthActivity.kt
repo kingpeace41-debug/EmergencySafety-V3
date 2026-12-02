@@ -478,9 +478,7 @@ class AuthActivity : AppCompatActivity() {
                         return@execute
                     }
 
-                    val session = postJson(
-                        "/auth/session/start", JSONObject(), bootstrap
-                    )
+                    val session = startDeviceSession(userId, bootstrap)
                     val sessionId = session.data.optString("sessionId", "")
                     val accessToken = session.data.optString("accessToken", "")
                     val refreshToken = session.data.optString("refreshToken", "")
@@ -767,11 +765,7 @@ class AuthActivity : AppCompatActivity() {
             verifyButton.text = "OTURUM AÇILIYOR..."
 
             networkExecutor.execute {
-                val sessionResult = postJson(
-                    "/auth/session/start",
-                    JSONObject(),
-                    bootstrapToken
-                )
+                val sessionResult = startDeviceSession(userId, bootstrapToken)
 
                 var sessionSaved = false
                 var errorMessage = sessionResult.message
@@ -1062,6 +1056,27 @@ class AuthActivity : AppCompatActivity() {
         val message: String,
         val data: JSONObject
     )
+
+    private fun startDeviceSession(userId: String, bootstrap: String): ApiResult {
+        return try {
+            val proof = kotlinx.coroutines.runBlocking {
+                kotlinx.coroutines.withTimeout(15_000L) {
+                    MatrixClientManager.buildResumeProof(applicationContext, userId, bootstrap)
+                }
+            }
+            if (proof == null) return postJson("/auth/session/start", JSONObject(), bootstrap)
+
+            val response = postJson("/auth/session/resume", proof, bootstrap)
+            if (response.success) {
+                check(response.data.optBoolean("matrixDeviceResumed"))
+                MatrixClientManager.bindResumedStorage(applicationContext, userId,
+                    response.data.getString("sessionId"))
+            }
+            response
+        } catch (_: Exception) {
+            ApiResult(false, "Bu cihazın şifreli oturumu doğrulanamadı. Tekrar dene.", JSONObject())
+        }
+    }
 
     /**
      * POST istekleri.

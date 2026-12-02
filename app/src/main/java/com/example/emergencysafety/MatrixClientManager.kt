@@ -5,6 +5,12 @@ import de.connect2x.trixnity.clientserverapi.client.ClassicMatrixClientAuthProvi
 import io.ktor.http.Url
 import androidx.room3.Room
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import de.connect2x.trixnity.core.model.keys.Key.Ed25519Key
+import de.connect2x.trixnity.crypto.sign.SignService
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import org.json.JSONObject
+import java.security.MessageDigest
 import de.connect2x.trixnity.client.MatrixClient
 import de.connect2x.trixnity.client.create
 import de.connect2x.trixnity.client.RepositoriesModule
@@ -27,6 +33,50 @@ internal object MatrixClientManager {
     private var activeClient: MatrixClient? = null
     private var activeSessionId: String? = null
 
+    private val uuidPattern = Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+
+    private fun deviceStorage(context: Context) =
+        context.applicationContext.getSharedPreferences("matrix_device_storage", Context.MODE_PRIVATE)
+
+    internal fun rememberStorage(context: Context, userId: String, session: String) {
+        val prefs = deviceStorage(context)
+        val storageId = prefs.getString("session_$session", null) ?: session
+        if (File(context.noBackupFilesDir, "matrix/$storageId/matrix.db").isFile) {
+            check(prefs.edit().putString("user_$userId", storageId).commit())
+        }
+    }
+
+    internal suspend fun buildResumeProof(context: Context, userId: String, bootstrap: String): JSONObject? =
+        withContext(Dispatchers.IO) {
+            clientLock.withLock {
+                val app = context.applicationContext
+                val storageId = deviceStorage(app).getString("user_$userId", null) ?: return@withLock null
+                check(uuidPattern.matches(storageId))
+                check(File(app.noBackupFilesDir, "matrix/$storageId/matrix.db").isFile)
+                val client = reopenExisting(app, storageId).getOrThrow()
+                try {
+                    val tokenHash = MessageDigest.getInstance("SHA-256").digest(bootstrap.toByteArray(Charsets.UTF_8))
+                        .joinToString("") { "%02x".format(it.toInt() and 0xff) }
+                    val signature = client.di.get<SignService>().signatures(buildJsonObject {
+                        put("deviceId", client.deviceId)
+                        put("purpose", "emergency-safety.matrix-resume.v1")
+                        put("tokenHash", tokenHash)
+                    })[client.userId].orEmpty().filterIsInstance<Ed25519Key>().single { it.id == client.deviceId }
+                    JSONObject().put("deviceId", client.deviceId).put("signature", signature.value.value)
+                } finally {
+                    client.closeSuspending()
+                }
+            }
+        }
+
+    internal fun bindResumedStorage(context: Context, userId: String, session: String) {
+        check(uuidPattern.matches(session))
+        val prefs = deviceStorage(context)
+        val storageId = requireNotNull(prefs.getString("user_$userId", null))
+        check(prefs.edit().putString("session_$session", storageId)
+            .putBoolean("reauth_$session", true).commit())
+    }
+
     // Test-only entry point. Server-side test allowlist applies.
     suspend fun openForCurrentSession(context: Context): Result<MatrixClient> =
         withContext(Dispatchers.IO) {
@@ -37,10 +87,31 @@ internal object MatrixClientManager {
                     require(Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$").matches(sessionId))
                     if (activeSessionId != null && activeSessionId != sessionId) closeLocked()
                     activeClient?.let { return@runCatching it }
-                    val database = File(app.noBackupFilesDir, "matrix/$sessionId/matrix.db")
-                    val client = if (database.exists()) {
-                        reopenExisting(app, sessionId).getOrThrow()
+                    val storage = deviceStorage(app)
+                    val storageId = storage.getString("session_$sessionId", null) ?: sessionId
+                    check(uuidPattern.matches(storageId))
+                    val database = File(app.noBackupFilesDir, "matrix/$storageId/matrix.db")
+                    val client = if (storage.getBoolean("reauth_$sessionId", false)) {
+                        check(database.isFile)
+                        val credentials = requireNotNull(ConnectionApi.requestMatrixSession(app).data) {
+                            "Matrix session unavailable"
+                        }
+                        check(SecureSessionStore.getSessionId(app) == sessionId)
+                        val reauthenticated = reopenExisting(app, storageId, credentials).getOrThrow()
+                        try {
+                            check(reauthenticated.userId.toString() == credentials.userId)
+                            check(reauthenticated.deviceId == credentials.deviceId)
+                            // Tokens are persisted by the SDK before the server delivery is confirmed.
+                            check(storage.edit().remove("reauth_$sessionId").commit())
+                            reauthenticated
+                        } catch (error: Throwable) {
+                            reauthenticated.closeSuspending()
+                            throw error
+                        }
+                    } else if (database.exists()) {
+                        reopenExisting(app, storageId).getOrThrow()
                     } else {
+                        check(storageId == sessionId)
                         val credentials = requireNotNull(ConnectionApi.requestMatrixSession(app).data) {
                             "Matrix session unavailable"
                         }
@@ -80,6 +151,7 @@ internal object MatrixClientManager {
                             "Matrix delivery confirmation failed"
                         }
                         check(SecureSessionStore.getSessionId(app) == sessionId)
+                        rememberStorage(app, requireNotNull(SecureSessionStore.getUserId(app)), sessionId)
                     } catch (error: Throwable) {
                         runCatching { client.closeSuspending() }
                         throw error
@@ -109,13 +181,25 @@ internal object MatrixClientManager {
     )
 
     // Reopen only an existing local Matrix account. Initial provisioning is separate.
-    suspend fun reopenExisting(context: Context, sessionId: String): Result<MatrixClient> =
+    suspend fun reopenExisting(
+        context: Context,
+        sessionId: String,
+        credentials: ConnectionApi.MatrixSessionCredentials? = null
+    ): Result<MatrixClient> =
         runCatching {
             val storage = prepareStorage(context, sessionId)
             MatrixClient.create(
                 repositoriesModule = storage.repositories,
                 mediaStoreModule = storage.media,
                 cryptoDriverModule = storage.crypto,
+                authProviderData = credentials?.let {
+                    ClassicMatrixClientAuthProviderData(
+                        baseUrl = Url("https://emergency-safety.com"),
+                        accessToken = it.accessToken,
+                        accessTokenExpiresInMs = it.expiresInMs,
+                        refreshToken = it.refreshToken
+                    )
+                },
                 configuration = {
                     storeTimelineEventContentUnencrypted = false
                     defaultKeyBackupEnabled = false
