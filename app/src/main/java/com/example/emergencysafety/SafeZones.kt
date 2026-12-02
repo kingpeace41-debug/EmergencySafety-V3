@@ -142,6 +142,8 @@ class SafeZonesActivity : AppCompatActivity() {
     private fun askName(save: (String) -> Unit) {
         val input = EditText(this).apply {
             hint = "Örneğin Ev"
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.rgb(255, 200, 204))
             setSingleLine()
             filters = arrayOf(android.text.InputFilter.LengthFilter(40))
         }

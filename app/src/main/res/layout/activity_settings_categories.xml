@@ -68,6 +68,8 @@
                 android:layout_height="100dp"
                 android:layout_marginTop="5dp"
                 android:src="@drawable/red_safe_zone_button"
+                android:scaleX="0.945"
+                android:scaleY="0.907"
                 android:scaleType="fitCenter"
                 android:clickable="true"
                 android:focusable="true"

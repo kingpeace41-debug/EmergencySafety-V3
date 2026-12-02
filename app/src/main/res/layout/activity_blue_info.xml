@@ -74,6 +74,8 @@
                 android:layout_height="100dp"
                 android:layout_marginTop="5dp"
                 android:src="@drawable/blue_info_center_button"
+                android:scaleX="0.973"
+                android:scaleY="0.960"
                 android:scaleType="fitCenter"
                 android:clickable="true"
                 android:focusable="true"
