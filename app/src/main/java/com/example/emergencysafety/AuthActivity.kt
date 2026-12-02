@@ -1231,6 +1231,7 @@ class AuthActivity : AppCompatActivity() {
                 )
 
                 if (matrixResult.success) {
+                    MatrixClientManager.resumeOnSignIn(applicationContext, userId, accessToken)
                     accountPreferences.edit()
                         .putString(
                             "matrix_initialized_user_id",

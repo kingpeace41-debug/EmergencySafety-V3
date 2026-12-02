@@ -77,6 +77,17 @@ internal object MatrixClientManager {
             .putBoolean("reauth_$session", true).commit())
     }
 
+    internal suspend fun resumeOnSignIn(context: Context, userId: String, accessToken: String) {
+        val app = context.applicationContext
+        val session = SecureSessionStore.getSessionId(app) ?: return
+        if (SecureSessionStore.getUserId(app) == userId &&
+            SecureSessionStore.getAccessToken(app) == accessToken &&
+            deviceStorage(app).getBoolean("reauth_$session", false)
+        ) {
+            openForCurrentSession(app).getOrThrow()
+        }
+    }
+
     // Test-only entry point. Server-side test allowlist applies.
     suspend fun openForCurrentSession(context: Context): Result<MatrixClient> =
         withContext(Dispatchers.IO) {
