@@ -4,6 +4,7 @@ package com.example.emergencysafety
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
@@ -55,6 +56,10 @@ class VoiceTriggerService : Service() {
     private var staleZone: Job? = null
     private var captureJob: Job? = null
     private var cameraArmed = false
+    private var mediaApprovedForEmergency = false
+    private val mediaConsentListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+        if (mediaApprovedForEmergency && !EmergencyMediaConsent.isEnabled(this)) stopEmergencyMedia()
+    }
     private val audio = EmergencyAudio()
     private val preferences by lazy { getSharedPreferences("AppSettings", Context.MODE_PRIVATE) }
     private val location by lazy { LocationServices.getFusedLocationProviderClient(this) }
@@ -70,6 +75,7 @@ class VoiceTriggerService : Service() {
         voiceTriggerManager = VoiceTriggerManager(this)
 
         setSirenActive(false)
+        EmergencyMediaConsent.prefs(this).registerOnSharedPreferenceChangeListener(mediaConsentListener)
     }
 
     override fun onStartCommand(
@@ -79,6 +85,11 @@ class VoiceTriggerService : Service() {
     ): Int {
         when (intent?.action) {
             "ACTION_STOP_SIREN" -> stopSirenCode()
+            "ACTION_STOP_EMERGENCY_MEDIA" -> {
+                if (redCodeInProgress) stopEmergencyMedia()
+                else if (!foregroundReady) stopSelf()
+                return if (foregroundReady) START_STICKY else START_NOT_STICKY
+            }
             "ACTION_STOP_RED" -> {
                 stopRedCode()
                 return START_NOT_STICKY
@@ -99,13 +110,14 @@ class VoiceTriggerService : Service() {
     private fun startForegroundMonitoring() {
         val zones = SafeZone.load(this)
         val trackZones = zones.isNotEmpty() && granted(Manifest.permission.ACCESS_FINE_LOCATION)
+        val enableCamera = EmergencyMediaConsent.isEnabled(this) && granted(Manifest.permission.CAMERA)
         val notification = listeningNotification("Sesli komut motoru hazırlanıyor…")
         createVoiceChannel()
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 val microphone = ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
                 val extraLocation = if (trackZones) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0
-                val extraCamera = if (granted(Manifest.permission.CAMERA))
+                val extraCamera = if (enableCamera)
                     ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA else 0
                 try {
                     startForeground(1, notification, microphone or extraLocation or extraCamera)
@@ -115,7 +127,7 @@ class VoiceTriggerService : Service() {
                 }
             } else {
                 startForeground(1, notification)
-                cameraArmed = granted(Manifest.permission.CAMERA)
+                cameraArmed = enableCamera
             }
         } catch (error: RuntimeException) {
             Log.e("EmergencySafety", "Mikrofon servisi başlatılamadı.", error)
@@ -208,6 +220,11 @@ class VoiceTriggerService : Service() {
         if (redCodeInProgress) return
 
         redCodeInProgress = true
+        mediaApprovedForEmergency = EmergencyMediaConsent.isEnabled(this) && mediaNotificationAvailable()
+        updateListeningNotification(if (mediaApprovedForEmergency) {
+            if (cameraArmed) "Acil durum etkin · Ses ve fotoğraf gönderimi açık."
+            else "Acil durum etkin · Ses kaydı açık."
+        } else "Acil durum etkin.")
 
         startSosLocationService()
 
@@ -348,14 +365,38 @@ class VoiceTriggerService : Service() {
         }
     }
 
+    private fun mediaNotificationAvailable(): Boolean {
+        if (!androidx.core.app.NotificationManagerCompat.from(this).areNotificationsEnabled()) return false
+        return Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
+            getSystemService(NotificationManager::class.java).getNotificationChannel("voice_trigger_channel")
+                ?.importance != NotificationManager.IMPORTANCE_NONE
+    }
+
+    private fun stopEmergencyMedia() {
+        mediaApprovedForEmergency = false
+        captureJob?.cancel()
+        captureJob = null
+        audio.discard()
+        if (redCodeInProgress) updateListeningNotification("Acil durum etkin · Ses ve fotoğraf durduruldu.")
+    }
+
     private fun startEmergencyMedia(recipients: List<String>) {
-        if (!redCodeInProgress || recipients.isEmpty()) return
+        if (!redCodeInProgress || !mediaApprovedForEmergency || !EmergencyMediaConsent.isEnabled(this)) return
+        if (recipients.isEmpty()) {
+            stopEmergencyMedia()
+            return
+        }
         val app = applicationContext
         val session = SecureSessionStore.getSessionId(app) ?: return
         captureJob?.cancel()
         captureJob = serviceScope.launch {
             delay(60_000)
-            while (isActive && redCodeInProgress && session == SecureSessionStore.getSessionId(app)) {
+            while (isActive && redCodeInProgress && mediaApprovedForEmergency &&
+                EmergencyMediaConsent.isEnabled(app) && session == SecureSessionStore.getSessionId(app)) {
+                if (!mediaNotificationAvailable()) {
+                    stopEmergencyMedia()
+                    return@launch
+                }
                 val started = android.os.SystemClock.elapsedRealtime()
                 val media = coroutineScope {
                     val sound = async {
@@ -378,6 +419,10 @@ class VoiceTriggerService : Service() {
                     sound.await() to photos
                 }
                 for (recipient in recipients) {
+                    if (!EmergencyMediaConsent.isEnabled(app) || !mediaNotificationAvailable()) {
+                        stopEmergencyMedia()
+                        return@launch
+                    }
                     try {
                         withTimeout(45_000) {
                             MatrixSyncManager.start(app)
@@ -439,7 +484,7 @@ class VoiceTriggerService : Service() {
 
     private fun stopRedCode() {
         redCodeInProgress = false
-        captureJob?.cancel()
+        stopEmergencyMedia()
 
         stopSosLocationService()
 
@@ -519,6 +564,14 @@ class VoiceTriggerService : Service() {
             .setContentText(message)
             .setSmallIcon(R.drawable.ic_app_logo)
             .setOngoing(true)
+            .apply {
+                if (mediaApprovedForEmergency) {
+                    val stop = Intent(this@VoiceTriggerService, VoiceTriggerService::class.java)
+                        .setAction("ACTION_STOP_EMERGENCY_MEDIA")
+                    addAction(R.drawable.ic_app_logo, "Bu kaydı durdur",
+                        PendingIntent.getService(this@VoiceTriggerService, 73, stop, PendingIntent.FLAG_IMMUTABLE))
+                }
+            }
             .build()
 
     private fun updateListeningNotification(message: String) {
@@ -530,6 +583,7 @@ class VoiceTriggerService : Service() {
     }
 
     override fun onDestroy() {
+        EmergencyMediaConsent.prefs(this).unregisterOnSharedPreferenceChangeListener(mediaConsentListener)
         zoneUpdates?.let { location.removeLocationUpdates(it) }
         preferences.edit().putBoolean("voice_safe_zone_paused", false).apply()
         captureJob?.cancel()

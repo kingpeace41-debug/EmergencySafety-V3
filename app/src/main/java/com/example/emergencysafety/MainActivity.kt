@@ -48,14 +48,6 @@ class MainActivity : AppCompatActivity() {
 
     private var profilePreview: ImageView? = null
 
-    private val emergencyCameraPermission = registerForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        AppPermissionManager.recordPermissionResults(this, arrayOf(Manifest.permission.CAMERA),
-            intArrayOf(if (granted) PackageManager.PERMISSION_GRANTED else PackageManager.PERMISSION_DENIED))
-        activateVoiceService()
-    }
-
     private val selectProfilePhoto = registerForActivityResult(
         ActivityResultContracts.GetContent()
     ) { uri ->
@@ -943,6 +935,7 @@ class MainActivity : AppCompatActivity() {
             try {
                 val app = applicationContext
                 val previousSession = SecureSessionStore.getSessionId(app)
+                EmergencyMediaConsent.revoke(app)
                 SecureSessionStore.clearSession(app)
                 UnseenActivity.clearNotifications(app)
                 if (previousSession != null) {
@@ -1267,7 +1260,7 @@ class MainActivity : AppCompatActivity() {
 
             ÖNEMLİ GÜVENLİK UYARISI
 
-            Siren tek başına yetkililere konum veya yardım çağrısı göndermez. Sesle acil durum başlatıldığında seçtiğiniz kişilere mesaj ve canlı konum gönderilir. Mesajdan bir dakika sonra 30 saniyelik ses kaydı başlar. Kamera izni varsa ön ve arka kameradan birer fotoğraf alınır. Kayıtlar ve fotoğraflar şifreli sohbetten gönderilir. Protokol bitene kadar işlem beş dakikada bir tekrarlanır.
+            Siren tek başına yetkililere konum veya yardım çağrısı göndermez. Sesle acil durum başlatıldığında seçtiğiniz kişilere mesaj ve canlı konum gönderilir. Kırmızı menüde ses ve fotoğraf için onay verdiysen mesajdan bir dakika sonra 30 saniyelik ses kaydı başlar. Kamera izni varsa ön ve arka kameradan birer fotoğraf alınır. Kayıtlar ve fotoğraflar şifreli sohbetten gönderilir. Protokol bitene kadar işlem beş dakikada bir tekrarlanır.
 
             Uygulama resmî acil yardım hizmetlerinin yerine geçmez ve yardımın ulaşacağını garanti etmez. Hayati tehlike durumunda Türkiye'de 112 Acil Çağrı Merkezi'ni arayın.
         """.trimIndent()
@@ -1358,7 +1351,7 @@ class MainActivity : AppCompatActivity() {
         val permission = Manifest.permission.RECORD_AUDIO
 
         if (AppPermissionManager.isGranted(this, permission)) {
-            checkEmergencyCameraPermission()
+            activateVoiceService()
             return
         }
 
@@ -1400,26 +1393,6 @@ class MainActivity : AppCompatActivity() {
                 startActivity(intent)
             }
             .show()
-    }
-
-    private fun checkEmergencyCameraPermission() {
-        val permission = Manifest.permission.CAMERA
-        if (AppPermissionManager.isGranted(this, permission) || !packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)) {
-            activateVoiceService()
-            return
-        }
-        val openSettings = AppPermissionManager.shouldOpenSettings(this, permission)
-        android.app.AlertDialog.Builder(this, R.style.RedSafetyDialog)
-            .setTitle("Acil durum fotoğrafları için kamera izni")
-            .setMessage("Sesle acil durum başlatıldığında uygulama, seçtiğin kişilere ses kaydı ve kamera izni varsa fotoğraf gönderir.")
-            .setNegativeButton("Dinlemeyi aç") { _, _ -> activateVoiceService() }
-            .setPositiveButton(if (openSettings) "Ayarları aç" else "İzin ver") { _, _ ->
-                if (openSettings) {
-                    startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
-                } else {
-                    emergencyCameraPermission.launch(permission)
-                }
-            }.show()
     }
 
     private fun activateVoiceService() {
@@ -1581,7 +1554,7 @@ class MainActivity : AppCompatActivity() {
             )
 
             if (permissionGranted) {
-                checkEmergencyCameraPermission()
+                activateVoiceService()
             } else {
                 Toast.makeText(
                     this,
