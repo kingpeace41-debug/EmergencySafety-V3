@@ -28,19 +28,29 @@
         android:spinnerMode="dropdown" />
 
     <EditText
+        android:id="@+id/voiceCommandWord"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center_vertical"
+        android:layout_weight="1"
+        android:backgroundTint="#FFB3B3"
+        android:hint="Kelime"
+        android:inputType="textNoSuggestions"
+        android:maxLength="32"
+        android:minHeight="48dp"
+        android:singleLine="true"
+        android:textColor="#FFFFFF"
+        android:textColorHint="#FFCDCD"
+        android:textSize="15sp"
+        android:visibility="gone" />
+
+    <Spinner
         android:id="@+id/voiceCommandNumber"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_gravity="center_vertical"
         android:layout_weight="0.62"
         android:backgroundTint="#FFB3B3"
-        android:gravity="center"
-        android:hint="11–99"
-        android:inputType="number"
-        android:maxLength="2"
         android:minHeight="48dp"
-        android:singleLine="true"
-        android:textColor="#FFFFFF"
-        android:textColorHint="#FFCDCD"
-        android:textSize="16sp" />
+        android:spinnerMode="dropdown" />
 </LinearLayout>

@@ -52,17 +52,6 @@
                 android:contentDescription="Sesli komut ayarları" />
 
             <ImageView
-                android:id="@+id/btnManualEmergencyProtocol"
-                android:layout_width="match_parent"
-                android:layout_height="100dp"
-                android:layout_marginTop="5dp"
-                android:src="@drawable/red_button_3"
-                android:scaleType="fitCenter"
-                android:clickable="true"
-                android:focusable="true"
-                android:contentDescription="Manuel acil durum protokolünü başlat" />
-
-            <ImageView
                 android:id="@+id/btnSafeZones"
                 android:layout_width="match_parent"
                 android:layout_height="100dp"
@@ -74,6 +63,17 @@
                 android:clickable="true"
                 android:focusable="true"
                 android:contentDescription="Güvenli alan belirleme" />
+
+            <ImageView
+                android:id="@+id/btnManualEmergencyProtocol"
+                android:layout_width="match_parent"
+                android:layout_height="100dp"
+                android:layout_marginTop="5dp"
+                android:src="@drawable/red_button_3"
+                android:scaleType="fitCenter"
+                android:clickable="true"
+                android:focusable="true"
+                android:contentDescription="Manuel acil durum protokolünü başlat" />
 
         </LinearLayout>
     </ScrollView>

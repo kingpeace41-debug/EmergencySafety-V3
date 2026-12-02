@@ -91,7 +91,7 @@ class SafeZonesActivity : AppCompatActivity() {
             setTextColor(Color.WHITE)
         })
         rows.addView(TextView(this).apply {
-            text = "En fazla dört konum kaydet. Power açıkken dinleme, kayıtlı yerlerin yaklaşık 150 metre yakınında duraklar ve bölgeden çıkınca sürer. İlk bölgeyi ekledikten sonra Power ile dinlemeyi yeniden başlat."
+            text = "Ana sayfadaki güç tuşuna basarak sesli dinlemeyi aç. Kayıtlı bir güvenli alanın yaklaşık 150 metre yakınına geldiğinde dinleme duraklar. Kayıtlı alanların dışına çıktığında kendiliğinden devam eder. İlk alanını eklediğinde dinleme zaten açıksa güç tuşuna basıp kapat ve tekrar aç. En fazla dört güvenli alan kaydedebilirsin."
             setTextColor(Color.WHITE)
             textSize = 15f
         })

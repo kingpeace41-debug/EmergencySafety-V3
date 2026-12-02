@@ -39,6 +39,7 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 
 class MainActivity : AppCompatActivity() {
 
@@ -160,6 +161,8 @@ class MainActivity : AppCompatActivity() {
     private var sirenBannersSwapped = false
 
     private lateinit var wolfBackground: ImageView
+    private var displayedWolfActive: Boolean? = null
+    private var wolfTransition: android.graphics.drawable.TransitionDrawable? = null
     private lateinit var stripEmergency: ImageView
     private lateinit var stripSafety: ImageView
 
@@ -227,11 +230,7 @@ class MainActivity : AppCompatActivity() {
 
         applySirenBannerOrder(false)
 
-        updateWolfImage(
-            getSharedPreferences("AppSettings", Context.MODE_PRIVATE)
-                .getBoolean("is_voice_active", false),
-            false
-        )
+        updateWolfFromSettings(getSharedPreferences("AppSettings", MODE_PRIVATE), animate = false)
 
         checkPermissionsAndStartService()
 
@@ -614,7 +613,7 @@ class MainActivity : AppCompatActivity() {
                 )
                 scaleType = ImageView.ScaleType.FIT_CENTER
                 setImageResource(R.drawable.power_button)
-                contentDescription = "Sesli dinleme güç butonu"
+                contentDescription = "Güç tuşu"
             }
 
             addView(powerImage)
@@ -994,10 +993,14 @@ class MainActivity : AppCompatActivity() {
 
     private val voiceStatusListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { prefs, key ->
         if (key == "is_voice_active" || key == "voice_safe_zone_paused") {
-            updateWolfImage(prefs.getBoolean("is_voice_active", false) &&
-                !prefs.getBoolean("voice_safe_zone_paused", false), false)
+            updateWolfFromSettings(prefs)
             refreshReadinessPanel()
         }
+    }
+
+    private fun updateWolfFromSettings(prefs: android.content.SharedPreferences, animate: Boolean = true) {
+        updateWolfImage(prefs.getBoolean("is_voice_active", false) &&
+            !prefs.getBoolean("voice_safe_zone_paused", false), animate)
     }
 
     private val badgeListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
@@ -1055,8 +1058,7 @@ class MainActivity : AppCompatActivity() {
 
         if (::wolfBackground.isInitialized) {
             val prefs = getSharedPreferences("AppSettings", Context.MODE_PRIVATE)
-            updateWolfImage(prefs.getBoolean("is_voice_active", false) &&
-                !prefs.getBoolean("voice_safe_zone_paused", false), false)
+            updateWolfFromSettings(prefs, animate = false)
         }
 
         if (
@@ -1115,37 +1117,30 @@ class MainActivity : AppCompatActivity() {
         growlPlayer?.start()
     }
 
-    private fun updateWolfImage(
-        active: Boolean,
-        animate: Boolean = true
-    ) {
-        if (!::wolfBackground.isInitialized) return
-
-        val imageRes = if (active) {
-            R.drawable.wolf_active
-        } else {
-            R.drawable.wolf_passive
-        }
-
-        wolfBackground.animate().cancel()
-
-        if (!animate) {
-            wolfBackground.setImageResource(imageRes)
-            wolfBackground.alpha = 1f
+    private fun updateWolfImage(active: Boolean, animate: Boolean = true) {
+        if (!::wolfBackground.isInitialized || displayedWolfActive == active) return
+        val previous = displayedWolfActive
+        displayedWolfActive = active
+        val target = if (active) R.drawable.wolf_active else R.drawable.wolf_passive
+        if (!animate || previous == null) {
+            wolfTransition = null
+            wolfBackground.setImageResource(target)
             return
         }
 
-        wolfBackground.animate()
-            .alpha(0.15f)
-            .setDuration(350)
-            .withEndAction {
-                wolfBackground.setImageResource(imageRes)
-                wolfBackground.animate()
-                    .alpha(1f)
-                    .setDuration(650)
-                    .start()
-            }
-            .start()
+        val duration = 900
+        wolfTransition?.let {
+            it.reverseTransition(duration)
+            return
+        }
+        val source = if (previous) R.drawable.wolf_active else R.drawable.wolf_passive
+        wolfTransition = android.graphics.drawable.TransitionDrawable(arrayOf(
+            requireNotNull(ContextCompat.getDrawable(this, source)).mutate(),
+            requireNotNull(ContextCompat.getDrawable(this, target)).mutate()
+        )).apply {
+            wolfBackground.setImageDrawable(this)
+            startTransition(duration)
+        }
     }
 
     private fun openRedMenuWithInstruction() {
@@ -1319,7 +1314,7 @@ class MainActivity : AppCompatActivity() {
                 .apply()
 
             stopVoiceService()
-            updateWolfImage(false)
+            updateWolfFromSettings(sharedPref)
             return
         }
 
@@ -1395,15 +1390,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun activateVoiceService() {
-        getSharedPreferences("AppSettings", Context.MODE_PRIVATE)
-            .edit()
-            .putBoolean("is_voice_active", true)
-            .apply()
+        val settings = getSharedPreferences("AppSettings", MODE_PRIVATE)
+        settings.edit().putBoolean("is_voice_active", true).apply()
 
         startVoiceService()
         playGrowl()
-        updateWolfImage(true)
-        val settings = getSharedPreferences("AppSettings", MODE_PRIVATE)
+        updateWolfFromSettings(settings)
         if (!settings.getBoolean("task_clear_guidance_seen", false)) {
             android.app.AlertDialog.Builder(this, R.style.RedSafetyDialog)
                 .setTitle("Sesli dinlemeyi açık tut")
