@@ -110,7 +110,7 @@ internal object MatrixChatManager {
         val previous = pins.getString(pinId, null)
         val key = peer.publicKey
         val binding = key?.let { "${peer.deviceId}|$it" }
-        check(previous == null || previous == binding) { "PEER_CHANGED" }
+        check(previous == null || previous == binding) { "PEER_PIN_CHANGED" }
 
         val level = client.key.getTrustLevel(user, peer.deviceId).first()
         val verified = when (level) {
@@ -123,13 +123,8 @@ internal object MatrixChatManager {
             return
         }
 
-        val record = client.di.get<KeyStore>().getDeviceKeys(user).first()
-            ?.get(peer.deviceId)?.value?.signed
-        check(record != null && record.userId == user && record.deviceId == peer.deviceId) {
-            "PEER_NOT_VERIFIED"
-        }
-        val signingKey = record.keys.filterIsInstance<Ed25519Key>().singleOrNull { it.id == peer.deviceId }
-        check(signingKey != null && signingKey.value.value == key) { "PEER_CHANGED" }
+        val signingKey = peerSigningKey(client, peer)
+        check(signingKey.value.value == key) { "PEER_CHANGED" }
         if (previous == null && allowEnrollment) {
             check(pins.edit().putString(pinId, binding).commit()) { "PEER_PIN_WRITE_FAILED" }
         }
@@ -142,6 +137,61 @@ internal object MatrixChatManager {
             is DeviceTrustLevel.CrossSigned -> confirmed.verified
             else -> false
         }) { "PEER_NOT_VERIFIED" }
+    }
+
+    internal suspend fun peerSigningKey(client: MatrixClient, peer: ConnectionApi.MatrixPeer): Ed25519Key {
+        val user = UserId(peer.userId)
+        val record = client.di.get<KeyStore>().getDeviceKeys(user).first()
+            ?.get(peer.deviceId)?.value?.signed
+        check(record != null && record.userId == user && record.deviceId == peer.deviceId) {
+            "PEER_NOT_VERIFIED"
+        }
+        return requireNotNull(record.keys.filterIsInstance<Ed25519Key>()
+            .singleOrNull { it.id == peer.deviceId }) { "PEER_NOT_VERIFIED" }
+    }
+
+    // Called only after the user compares the numbers and the SAS exchange completes.
+    suspend fun saveVerifiedPeer(
+        context: Context,
+        session: String,
+        connectionId: String,
+        client: MatrixClient,
+        expected: ConnectionApi.MatrixPeer,
+        comparedKey: Ed25519Key
+    ) = withContext(Dispatchers.IO) {
+        withTimeout(15_000L) {
+            lock.withLock {
+                val app = context.applicationContext
+                checkSession(app, session)
+                check(client.userId.toString() != expected.userId) { "INVALID_PEER" }
+                check(peer(app, connectionId) == expected) { "PEER_CHANGED" }
+                check(peerSigningKey(client, expected) == comparedKey) { "PEER_CHANGED" }
+                if (expected.publicKey != null) {
+                    check(expected.publicKey == comparedKey.value.value) { "PEER_CHANGED" }
+                }
+                val trust = client.key.getTrustLevel(UserId(expected.userId), expected.deviceId).first()
+                check(when (trust) {
+                    is DeviceTrustLevel.Valid -> trust.verified
+                    is DeviceTrustLevel.CrossSigned -> trust.verified
+                    else -> false
+                }) { "PEER_NOT_VERIFIED" }
+                checkSession(app, session)
+                val pins = app.getSharedPreferences("matrix_peer_signing_keys", Context.MODE_PRIVATE)
+                val pinId = "${client.userId}|${expected.userId}"
+                if (expected.publicKey != null) {
+                    val binding = "${expected.deviceId}|${comparedKey.value.value}"
+                    check(pins.edit().putString(pinId, binding).commit()) { "PEER_PIN_WRITE_FAILED" }
+                } else {
+                    // A previously pinned contact must publish the replacement signing key.
+                    check(!pins.contains(pinId)) { "PEER_KEY_PENDING" }
+                }
+                mappingLock.withLock {
+                    if (recentMapping?.session == session && recentMapping?.connection == connectionId) {
+                        recentMapping = null
+                    }
+                }
+            }
+        }
     }
 
     private suspend fun checkRoom(client: MatrixClient, id: RoomId, peer: ConnectionApi.MatrixPeer, joined: Boolean) {

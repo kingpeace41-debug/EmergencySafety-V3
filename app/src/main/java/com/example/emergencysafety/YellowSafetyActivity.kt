@@ -1956,6 +1956,14 @@ class YellowSafetyActivity : AppCompatActivity() {
             }
             tray.addView(option, LinearLayout.LayoutParams(0, -2, 1f))
         }
+        tray.addView(createText("Cihazı doğrula", 12f, gold).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(4), dp(10), dp(4), dp(8))
+            setOnClickListener {
+                tray.visibility = View.GONE
+                openDeviceVerification(connection)
+            }
+        }, LinearLayout.LayoutParams(0, -2, 1f))
         screen.addView(tray)
         val card = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
@@ -2168,16 +2176,16 @@ class YellowSafetyActivity : AppCompatActivity() {
                 val reason = error.message?.takeIf { it.matches(Regex("[A-Z_]{1,64}")) }
                     ?: error.javaClass.simpleName
                 android.util.Log.w("MatrixChat", "open stage=$stage retry=$retry reason=$reason")
-                if (error.message == "PEER_NOT_VERIFIED") {
+                if (error.message == "PEER_NOT_VERIFIED" || error.message == "PEER_PIN_CHANGED") {
                     matrixChatReady = false
                     refreshComposerAction()
                     privateStatusText?.apply {
-                        text = "Karşı cihaz doğrulanmalı. Doğrulamayı açmak için dokun."
-                        setOnClickListener {
-                            retryAfterVerification = connection.id
-                            startActivity(Intent(this@YellowSafetyActivity, MatrixTestActivity::class.java)
-                                .putExtra("matrix_verify_connection", connection.id))
+                        text = if (error.message == "PEER_PIN_CHANGED") {
+                            "Karşı cihazın kimliği değişti. Yeniden doğrulamak için dokun."
+                        } else {
+                            "Karşı cihaz doğrulanmalı. Doğrulamayı açmak için dokun."
                         }
+                        setOnClickListener { openDeviceVerification(connection) }
                     }
                     return@launch
                 }
@@ -2206,6 +2214,12 @@ class YellowSafetyActivity : AppCompatActivity() {
                 showMatrixChatRetry(connection, message)
             }
         }
+    }
+
+    private fun openDeviceVerification(connection: ConnectionApiItem) {
+        retryAfterVerification = connection.id
+        startActivity(Intent(this, MatrixTestActivity::class.java)
+            .putExtra("matrix_verify_connection", connection.id))
     }
 
     private fun showMatrixChatRetry(connection: ConnectionApiItem, message: String) {

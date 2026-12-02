@@ -14,6 +14,7 @@ import de.connect2x.trixnity.client.key
 import de.connect2x.trixnity.client.verification.*
 import de.connect2x.trixnity.core.model.UserId
 import de.connect2x.trixnity.core.model.events.m.key.verification.VerificationMethod
+import de.connect2x.trixnity.core.model.keys.Key.Ed25519Key
 import de.connect2x.trixnity.crypto.key.DeviceTrustLevel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -111,12 +112,13 @@ class MatrixTestActivity : AppCompatActivity() {
 
     private suspend fun watchSas(client: MatrixClient) = coroutineScope {
         val connectionId = intent.getStringExtra("matrix_verify_connection")
-        val choices = if (connectionId == null) peers(client) else {
-            val peer = withContext(Dispatchers.IO) {
-                requireNotNull(ConnectionApi.getMatrixPeer(applicationContext, connectionId).data)
+        val session = requireNotNull(SecureSessionStore.getSessionId(applicationContext))
+        val contact = connectionId?.let {
+            withContext(Dispatchers.IO) {
+                requireNotNull(ConnectionApi.getMatrixPeer(applicationContext, it).data)
             }
-            listOf(UserId(peer.userId) to peer.deviceId)
         }
+        val choices = if (contact == null) peers(client) else listOf(UserId(contact.userId) to contact.deviceId)
         val prefs = getSharedPreferences("matrix_test_" + client.deviceId, MODE_PRIVATE)
         var (user, device) = choices.firstOrNull { it.second == prefs.getString("peer", "") } ?: choices.first()
         val peerButton = Button(this@MatrixTestActivity).apply { text = "TEST CİHAZI: " + device }
@@ -128,6 +130,7 @@ class MatrixTestActivity : AppCompatActivity() {
         var actedState: Any? = null
         var busy = false
         var confirmed = false
+        var comparedKey: Ed25519Key? = null
         var completed = false
         fun action(label: String, state: Any, block: suspend () -> Unit) {
             sasAction.text = label
@@ -171,7 +174,15 @@ class MatrixTestActivity : AppCompatActivity() {
         val messageInput = android.widget.EditText(this@MatrixTestActivity).apply { hint = "Test mesajı"; setText("ES E2EE TEST") }
         val roomStatus = TextView(this@MatrixTestActivity)
         val controls = mutableListOf<android.view.View>()
-        fun addControl(view: android.view.View) { controls.add(view); testLayout.addView(view) }
+        fun addControl(view: android.view.View) {
+            if (connectionId != null) return
+            controls.add(view)
+            testLayout.addView(view)
+        }
+        if (connectionId != null) {
+            peerButton.visibility = android.view.View.GONE
+            sasText.text = "İki telefonda da cihaz doğrulama ekranını aç. Bir telefondan istek gönder ve ekrandaki üç sayıyı karşılaştır."
+        }
         fun roomAction(label: String, test: String, block: suspend () -> Unit) {
             addControl(Button(this@MatrixTestActivity).apply {
                 text = label
@@ -333,6 +344,7 @@ class MatrixTestActivity : AppCompatActivity() {
                     last = v
                     actedState = null
                     confirmed = false
+                    comparedKey = null
                     completed = false
                 }
                 val state = v.state.value
@@ -370,23 +382,47 @@ class MatrixTestActivity : AppCompatActivity() {
                                     action("SAS KABUL ET", sub) { check(method.state.value === sub); sub.accept() }
                                 }
                                 is ActiveSasVerificationState.ComparisonByUser -> {
-                                    sasText.text = "İki telefondaki üç sayıyı karşılaştır:\n" + sub.decimal.joinToString("   ")
+                                    if (actedState !== sub) {
+                                        sasText.text = "İki telefondaki üç sayıyı karşılaştır:\n" + sub.decimal.joinToString("   ")
+                                    }
                                     if (!confirmed && v.theirDeviceId == device) action("ÜÇ SAYI EŞLEŞİYOR", sub) {
                                         check(v.state.value === state && method.state.value === sub)
                                         check(v.theirUserId == user && v.theirDeviceId == device)
+                                        if (contact != null) {
+                                            val signingKey = MatrixChatManager.peerSigningKey(client, contact)
+                                            check(contact.publicKey == null || contact.publicKey == signingKey.value.value)
+                                            check(SecureSessionStore.getSessionId(applicationContext) == session)
+                                            check(v.state.value === state && method.state.value === sub)
+                                            comparedKey = signingKey
+                                        }
                                         sub.match()
                                         confirmed = true
+                                        sasText.text = "Karşı telefonun onayı bekleniyor."
                                     }
                                 }
                                 else -> sasText.text = "SAS anahtarları / karşı onay bekleniyor"
                             }
                         }
                         is ActiveVerificationState.Done -> {
-                            if (!completed) {
+                            if (!completed && !busy) {
                                 completed = true
                                 val level = withTimeout(15000L) { client.key.getTrustLevel(user, device).first() }
-                                report("SAS_VERIFICATION", if (confirmed && verified(level)) "PASS" else "FAIL")
-                                sasText.text = if (confirmed && verified(level)) "SAS TAMAMLANDI — CİHAZ DOĞRULANMIŞ" else "SAS tamamlandı; cihaz güveni ayrıca kontrol edilmeli"
+                                var saved = confirmed && verified(level)
+                                if (saved && contact != null && connectionId != null) {
+                                    try {
+                                        MatrixChatManager.saveVerifiedPeer(applicationContext, session, connectionId,
+                                            client, contact, requireNotNull(comparedKey))
+                                    } catch (_: kotlinx.coroutines.TimeoutCancellationException) {
+                                        saved = false
+                                    } catch (error: CancellationException) {
+                                        throw error
+                                    } catch (_: Exception) {
+                                        saved = false
+                                    }
+                                }
+                                report("SAS_VERIFICATION", if (saved) "PASS" else "FAIL")
+                                sasText.text = if (saved) "Cihaz doğrulandı. Sohbete dönebilirsin."
+                                    else "Cihaz doğrulaması kaydedilemedi. İki telefonda da ekranı yeniden açıp tekrar dene."
                             }
                         }
                         is ActiveVerificationState.Cancel -> sasText.text = "DOĞRULAMA İPTAL EDİLDİ"
@@ -419,19 +455,22 @@ class MatrixTestActivity : AppCompatActivity() {
         val buttons = (0 until testLayout.childCount)
             .mapNotNull { testLayout.getChildAt(it) as? Button }
             .filter { it !== continuousButton && it !== sasButton && it !== trustButton && it !== sasAction && it !== sasReject }
-        if (buttons.any { !it.isEnabled }) return
+        if (buttons.any { it.visibility == android.view.View.VISIBLE && !it.isEnabled }) return
         buttons.forEach { it.isEnabled = false }
         continuousButton.text = "SENKRONİZASYONU DURDUR"
         statusText.text = "Sürekli senkronizasyon hazırlanıyor..."
         resultText.text = ""
         syncJob = CoroutineScope(Dispatchers.Main).launch {
             try {
-                val client = MatrixClientManager.openForCurrentSession(applicationContext).getOrThrow()
+                val contactVerification = intent.hasExtra("matrix_verify_connection")
+                val client = if (contactVerification) MatrixSyncManager.start(applicationContext)
+                    else MatrixClientManager.openForCurrentSession(applicationContext).getOrThrow().also {
+                        withTimeout(60000L) { it.startSync(presence = null) }
+                    }
                 syncClient = client
-                withTimeout(60000L) { client.startSync(presence = null) }
                 report("SYNC_START", "INFO")
-                statusText.text = "SENKRONİZASYON BAŞLATILDI"
-                resultText.text = "Başlatma çağrısı tamamlandı. Veri akışı henüz doğrulanmadı."
+                statusText.text = if (contactVerification) "Bağlandı." else "SENKRONİZASYON BAŞLATILDI"
+                resultText.text = if (contactVerification) "" else "Başlatma çağrısı tamamlandı. Veri akışı henüz doğrulanmadı."
                 watchSas(client)
             } catch (error: CancellationException) {
                 throw error
@@ -441,7 +480,14 @@ class MatrixTestActivity : AppCompatActivity() {
                 resultText.text = error.javaClass.simpleName
             } finally {
                 val stopped = withContext(NonCancellable + Dispatchers.IO) {
-                    runCatching { withTimeout(5000L) { activeVerification?.cancel() } }
+                    runCatching {
+                        withTimeout(5000L) {
+                            activeVerification?.let {
+                                if (it.state.value !is ActiveVerificationState.Done &&
+                                    it.state.value !is ActiveVerificationState.Cancel) it.cancel()
+                            }
+                        }
+                    }
                     if (intent.hasExtra("matrix_verify_connection")) true else runCatching { syncClient?.cancelSync() }.isSuccess
                 }
                 activeVerification = null
@@ -469,8 +515,9 @@ class MatrixTestActivity : AppCompatActivity() {
             setPadding(32, 32, 32, 32)
         }
 
+        val contactVerification = intent.hasExtra("matrix_verify_connection")
         val titleText = TextView(this).apply {
-            text = "MATRIX SUNUCU TESTİ"
+            text = if (contactVerification) "CİHAZ DOĞRULAMA" else "MATRIX SUNUCU TESTİ"
             textSize = 22f
             gravity = Gravity.CENTER
         }
@@ -520,12 +567,16 @@ class MatrixTestActivity : AppCompatActivity() {
             setOnClickListener { runKeyTest(this) }
         })
 
+        if (contactVerification) {
+            for (index in 3 until layout.childCount) layout.getChildAt(index).visibility = android.view.View.GONE
+        }
         testLayout = layout
         continuousButton = Button(this).apply {
             text = "SÜREKLİ SENKRONİZASYON BAŞLAT"
             setOnClickListener { runContinuousSync() }
         }
         layout.addView(continuousButton)
+        if (contactVerification) continuousButton.visibility = android.view.View.GONE
         sasText = TextView(this).apply { text = "SAS için sürekli senkronizasyonu başlat."; gravity = Gravity.CENTER; textSize = 18f }
         layout.addView(sasText)
         sasButton = Button(this).apply { text = "CİHAZ DOĞRULAMA İSTEĞİ GÖNDER"; isEnabled = false }
@@ -533,6 +584,13 @@ class MatrixTestActivity : AppCompatActivity() {
         sasAction = Button(this).apply { text = "DOĞRULAMA İŞLEMİ"; isEnabled = false }
         sasReject = Button(this).apply { text = "EŞLEŞMİYOR / İPTAL"; isEnabled = false }
         listOf(sasButton, sasAction, sasReject, trustButton).forEach { layout.addView(it) }
+        if (contactVerification) {
+            trustButton.visibility = android.view.View.GONE
+            layout.addView(Button(this).apply {
+                text = "SOHBETE DÖN"
+                setOnClickListener { finish() }
+            })
+        }
 
         setContentView(android.widget.ScrollView(this).apply {
             isFillViewport = true
