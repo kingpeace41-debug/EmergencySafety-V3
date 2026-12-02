@@ -1698,7 +1698,6 @@ class YellowSafetyActivity : AppCompatActivity() {
 
     private fun showPrivateChat(connection: ConnectionApiItem) {
         stopMatrixChat()
-        val encrypted = true
         isMatrixChat = true
         UnseenActivity.update(this, listOf("accepted:" + connection.id), true)
         val displayName = ContactNames.getDisplayName(this, connection.email)
@@ -1777,18 +1776,16 @@ class YellowSafetyActivity : AppCompatActivity() {
             )
         )
 
-        if (encrypted) {
-            for ((label, icon) in listOf("Sesli arama" to "call", "Görüntülü arama" to "video")) {
-                header.addView(android.widget.ImageButton(this).apply {
-                    setImageDrawable(chatIcon(icon))
-                    setBackgroundColor(Color.TRANSPARENT)
-                    scaleType = android.widget.ImageView.ScaleType.CENTER
-                    contentDescription = label
-                    setOnClickListener {
-                        if (matrixChatReady) calls.dial(withVideo = icon == "video") else Toast.makeText(this@YellowSafetyActivity, "Şifreli oda hazırlanıyor.", Toast.LENGTH_SHORT).show()
-                    }
-                }, LinearLayout.LayoutParams(dp(44), dp(48)))
-            }
+        for ((label, icon) in listOf("Sesli arama" to "call", "Görüntülü arama" to "video")) {
+            header.addView(android.widget.ImageButton(this).apply {
+                setImageDrawable(chatIcon(icon))
+                setBackgroundColor(Color.TRANSPARENT)
+                scaleType = android.widget.ImageView.ScaleType.CENTER
+                contentDescription = label
+                setOnClickListener {
+                    if (matrixChatReady) calls.dial(withVideo = icon == "video") else Toast.makeText(this@YellowSafetyActivity, "Şifreli oda hazırlanıyor.", Toast.LENGTH_SHORT).show()
+                }
+            }, LinearLayout.LayoutParams(dp(44), dp(48)))
         }
         screen.addView(header)
 
@@ -1813,7 +1810,7 @@ class YellowSafetyActivity : AppCompatActivity() {
             setPadding(dp(4), dp(7), dp(4), dp(7))
         }
 
-        if (encrypted) screen.addView(privateStatusText)
+        screen.addView(privateStatusText)
 
         typingIndicator = createText(
             "Yazıyor... ✍️",
@@ -1844,7 +1841,7 @@ class YellowSafetyActivity : AppCompatActivity() {
             setPadding(dp(3), dp(8), dp(3), dp(8))
 
             setOnScrollChangeListener { _, _, _, _, _ ->
-                if (encrypted) scheduleMatrixReceipts() else markVisiblePrivateMessagesRead(connection)
+                scheduleMatrixReceipts()
             }
         }
 
@@ -1929,59 +1926,57 @@ class YellowSafetyActivity : AppCompatActivity() {
             }
         )
 
-        if (encrypted) {
-            val tray = LinearLayout(this).apply {
-                background = roundedBackground(panelBackground, gold, 16)
-                visibility = View.GONE
-            }
-            val pin = createText("Canlı konum", 12f, Color.WHITE)
-            for ((label, icon) in listOf("Fotoğraf" to "photo", "Dosya" to "file", "Canlı konum" to "pin")) {
-                val option = if (icon == "pin") pin else createText(label, 12f, Color.WHITE)
-                option.apply {
-                    gravity = Gravity.CENTER
-                    setPadding(0, dp(10), 0, dp(8))
-                    setCompoundDrawables(null, chatIcon(icon), null, null)
-                    compoundDrawablePadding = dp(4)
-                    setOnClickListener {
-                        tray.visibility = View.GONE
-                        when (icon) {
-                            "pin" -> toggleLocationDraft(connection)
-                            "photo" -> photoPicker.open()
-                            "file" -> documents.select()
-                            else -> featurePreview(label)
-                        }
+        val tray = LinearLayout(this).apply {
+            background = roundedBackground(panelBackground, gold, 16)
+            visibility = View.GONE
+        }
+        val pin = createText("Canlı konum", 12f, Color.WHITE)
+        for ((label, icon) in listOf("Fotoğraf" to "photo", "Dosya" to "file", "Canlı konum" to "pin")) {
+            val option = if (icon == "pin") pin else createText(label, 12f, Color.WHITE)
+            option.apply {
+                gravity = Gravity.CENTER
+                setPadding(0, dp(10), 0, dp(8))
+                setCompoundDrawables(null, chatIcon(icon), null, null)
+                compoundDrawablePadding = dp(4)
+                setOnClickListener {
+                    tray.visibility = View.GONE
+                    when (icon) {
+                        "pin" -> toggleLocationDraft(connection)
+                        "photo" -> photoPicker.open()
+                        "file" -> documents.select()
+                        else -> featurePreview(label)
                     }
                 }
-                tray.addView(option, LinearLayout.LayoutParams(0, -2, 1f))
             }
-            screen.addView(tray)
-            val card = LinearLayout(this).apply {
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(12), dp(6), dp(4), dp(6))
-                background = roundedBackground(panelBackground, gold, 16)
-                visibility = View.GONE
-            }
-            card.addView(createText("Canlı konum\nSen durdurana kadar", 14f, Color.WHITE).apply {
-                setCompoundDrawables(chatIcon("pin"), null, null, null)
-                compoundDrawablePadding = dp(8)
-            }, LinearLayout.LayoutParams(0, -2, 1f))
-            card.addView(createText("×", 24f, Color.WHITE).apply {
-                gravity = Gravity.CENTER
-                contentDescription = "Konum taslağını iptal et"
-                setOnClickListener { toggleLocationDraft(connection) }
-            }, LinearLayout.LayoutParams(dp(48), dp(48)))
-            locationPreview = card
-            screen.addView(card)
-            composer.addView(createText("+", 26f, gold).apply {
-                gravity = Gravity.CENTER
-                background = roundedBackground(darkBackground, gold, 50)
-                contentDescription = "Paylaşım seçenekleri"
-                setOnClickListener {
-                    pin.text = if (ChatLocationService.activeConnection == connection.id) "Paylaşımı durdur" else "Canlı konum"
-                    tray.visibility = if (tray.visibility == View.VISIBLE) View.GONE else View.VISIBLE
-                }
-            }, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(6) })
+            tray.addView(option, LinearLayout.LayoutParams(0, -2, 1f))
         }
+        screen.addView(tray)
+        val card = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(6), dp(4), dp(6))
+            background = roundedBackground(panelBackground, gold, 16)
+            visibility = View.GONE
+        }
+        card.addView(createText("Canlı konum\nSen durdurana kadar", 14f, Color.WHITE).apply {
+            setCompoundDrawables(chatIcon("pin"), null, null, null)
+            compoundDrawablePadding = dp(8)
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        card.addView(createText("×", 24f, Color.WHITE).apply {
+            gravity = Gravity.CENTER
+            contentDescription = "Konum taslağını iptal et"
+            setOnClickListener { toggleLocationDraft(connection) }
+        }, LinearLayout.LayoutParams(dp(48), dp(48)))
+        locationPreview = card
+        screen.addView(card)
+        composer.addView(createText("+", 26f, gold).apply {
+            gravity = Gravity.CENTER
+            background = roundedBackground(darkBackground, gold, 50)
+            contentDescription = "Paylaşım seçenekleri"
+            setOnClickListener {
+                pin.text = if (ChatLocationService.activeConnection == connection.id) "Paylaşımı durdur" else "Canlı konum"
+                tray.visibility = if (tray.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+            }
+        }, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(6) })
         composer.addView(
             privateInput,
             LinearLayout.LayoutParams(0, dp(48), 1f)
@@ -2008,7 +2003,7 @@ class YellowSafetyActivity : AppCompatActivity() {
 
         refreshComposerAction()
         privateSendButton?.setOnClickListener {
-            if (encrypted && !locationDraft && privateInput?.text.isNullOrBlank()) openVoiceNote()
+            if (!locationDraft && privateInput?.text.isNullOrBlank()) openVoiceNote()
             else sendComposer(connection)
         }
 
@@ -2056,9 +2051,15 @@ class YellowSafetyActivity : AppCompatActivity() {
             val messages = items.filter { it.connectionId == connection.id &&
                 (it.messageType == "emergency" || it.messageType == "location") }
                 .sortedBy { parseServerTime(it.createdAt) }
+            var addedAlert = false
             for (message in messages) {
-                if (shownEmergencyIds.add(message.id)) addServerMessageBubble(message)
+                if (shownEmergencyIds.add(message.id)) {
+                    addServerMessageBubble(message)
+                    if (!message.isOutgoing && System.currentTimeMillis() - parseServerTime(message.createdAt) in 0..120_000)
+                        addedAlert = true
+                }
             }
+            if (addedAlert) privateMessagesScroll?.post { privateMessagesScroll?.fullScroll(View.FOCUS_DOWN) }
         }
     }
 

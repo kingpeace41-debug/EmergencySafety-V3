@@ -325,7 +325,6 @@ internal object MatrixChatManager {
                         checkSession(app, session)
                         event.toChatText(id, ownUserId, expected.userId)?.let { message ->
                             live.send(message)
-
                         }
                     }
                 } finally {
