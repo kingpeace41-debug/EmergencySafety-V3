@@ -215,6 +215,7 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
+        CallAlerts.ensureChannel(this)
 
         // KAYITLI KULLANICININ FIREBASE BILDIRIM TOKENINI KAYDET
         FcmTokenRegistrar.registerIfLoggedIn(this)

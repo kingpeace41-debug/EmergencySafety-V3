@@ -21,7 +21,24 @@ class PermissionGateActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        CallAlerts.ensureChannel(this)
+        if (openSystemCall()) return
         checkOverlayPermissionFirst()
+    }
+
+    private fun openSystemCall(): Boolean {
+        if (intent.action != CallAlerts.OPEN_SYSTEM_CALL ||
+            SecureSessionStore.getSessionId(this) == null) return false
+
+        val connection = intent.getStringExtra("connectionId") ?: return false
+        if (!Regex("^[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}$").matches(connection)) return false
+
+        startActivity(Intent(this, YellowSafetyActivity::class.java)
+            .putExtra("connectionId", connection)
+            .putExtra("matrixNotification", true)
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+        finish()
+        return true
     }
 
     private fun checkOverlayPermissionFirst() {

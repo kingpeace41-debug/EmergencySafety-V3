@@ -16,6 +16,8 @@ import androidx.core.app.NotificationCompat
 
 internal object CallAlerts {
     const val RING_WINDOW_MS = 50_000L
+    private const val CHANNEL_ID = "es_ringing_calls_v1"
+    internal const val OPEN_SYSTEM_CALL = "com.example.emergencysafety.OPEN_INCOMING_CALL"
 
     private var inAppCall: String? = null
     fun name(context: Context, connection: String): String {
@@ -23,10 +25,25 @@ internal object CallAlerts {
         return email?.let { ContactNames.getDisplayName(context, it) } ?: "EmergencySafety kişisi"
     }
     private fun manager(context: Context) = context.getSystemService(NotificationManager::class.java)
+
+    fun ensureChannel(context: Context) {
+        if (Build.VERSION.SDK_INT < 26) return
+        val tone = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
+        val config = NotificationChannel(CHANNEL_ID, "Gelen aramalar", NotificationManager.IMPORTANCE_HIGH)
+        config.setSound(tone, AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE).build())
+        config.enableVibration(true)
+        manager(context).createNotificationChannel(config)
+    }
+
+    private fun cancelNotifications(context: Context, id: String) {
+        manager(context).cancel(id, 1)
+        // Firebase sends tagged fallback notifications with ID 0.
+        manager(context).cancel("es-call-$id", 0)
+    }
     @Synchronized fun claimInApp(context: Context, id: String): Boolean {
         if (context.getSharedPreferences("handled_calls", 0).contains(id)) return false
         inAppCall = id
-        manager(context).cancel(id, 1)
+        cancelNotifications(context, id)
         return true
     }
 
@@ -37,7 +54,7 @@ internal object CallAlerts {
     @Synchronized fun silence(context: Context, id: String) {
         releaseInApp(id)
         context.getSharedPreferences("handled_calls", 0).edit().putBoolean(id, true).apply()
-        manager(context).cancel(id, 1)
+        cancelNotifications(context, id)
     }
     @Synchronized fun show(context: Context, connection: String, id: String, kind: String, remaining: Long, avatar: Bitmap? = null): Boolean {
         val incoming = kind == "invite" || kind == "videoInvite"
@@ -48,14 +65,8 @@ internal object CallAlerts {
             return false
         }
         val video = kind.startsWith("video")
-        val channel = "es_ringing_calls_v1"
+        ensureChannel(context)
         val tone = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
-        if (Build.VERSION.SDK_INT >= 26) {
-            val config = NotificationChannel(channel, "Gelen aramalar", NotificationManager.IMPORTANCE_HIGH)
-            config.setSound(tone, AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE).build())
-            config.enableVibration(true)
-            manager(context).createNotificationChannel(config)
-        }
         val intent = Intent(context, YellowSafetyActivity::class.java)
             .putExtra("connectionId", connection).putExtra("matrixNotification", true)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
@@ -66,7 +77,7 @@ internal object CallAlerts {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val pending = action("open")
         val type = if (video) "görüntülü arama" else "sesli arama"
-        val notification = NotificationCompat.Builder(context, channel)
+        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setContentTitle(name(context, connection)).setSmallIcon(R.drawable.ic_notification_wolf)
             .setContentText("Gelen $type · Yanıtlamak için dokun")
             .setPriority(NotificationCompat.PRIORITY_HIGH).setCategory(NotificationCompat.CATEGORY_CALL)
