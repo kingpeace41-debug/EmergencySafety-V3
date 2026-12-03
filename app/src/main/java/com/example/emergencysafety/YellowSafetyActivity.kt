@@ -2136,7 +2136,7 @@ class YellowSafetyActivity : AppCompatActivity() {
                 stage = "join"
                 MatrixChatManager.join(applicationContext, connection.id)
                 stage = "observe"
-                privateStatusText?.text = "Şifreli oda açık · Karşı cihazın katılması gerekebilir."
+                privateStatusText?.text = "Şifreli oda açık"
                 matrixChatReady = true
                 refreshComposerAction()
                 if (locationRequested && locationDraft && hasWindowFocus()) sendComposer(connection)

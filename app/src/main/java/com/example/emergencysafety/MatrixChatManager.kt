@@ -22,6 +22,7 @@ import de.connect2x.trixnity.core.model.UserId
 import de.connect2x.trixnity.core.model.events.InitialStateEvent
 import de.connect2x.trixnity.core.model.events.m.room.EncryptedMessageEventContent.MegolmEncryptedMessageEventContent
 import de.connect2x.trixnity.core.model.events.m.room.EncryptionEventContent
+import de.connect2x.trixnity.core.model.events.m.room.HistoryVisibilityEventContent
 import de.connect2x.trixnity.core.model.events.m.room.MemberEventContent
 import de.connect2x.trixnity.core.model.events.m.room.Membership
 import de.connect2x.trixnity.crypto.key.DeviceTrustLevel
@@ -184,7 +185,10 @@ internal object MatrixChatManager {
         }
     }
 
-    private suspend fun checkRoom(client: MatrixClient, id: RoomId, peer: ConnectionApi.MatrixPeer, joined: Boolean) {
+    private suspend fun checkRoom(
+        client: MatrixClient, id: RoomId, peer: ConnectionApi.MatrixPeer,
+        joined: Boolean, allowPeerInvite: Boolean = false
+    ): Membership {
         val room = requireNotNull(client.room.getById(id).first()) { "ROOM_SYNC_PENDING" }
         check(room.encrypted) { "ROOM_NOT_ENCRYPTED" }
         check(room.membership == Membership.JOIN || (!joined && room.membership == Membership.INVITE)) { "ROOM_MEMBERSHIP_INVALID" }
@@ -196,8 +200,24 @@ internal object MatrixChatManager {
         val expected = setOf(client.userId.toString(), peer.userId)
         check(active.all { it in expected }) { "ROOM_MEMBERS_MISMATCH" }
         check(active == expected) { "ROOM_MEMBERS_PENDING" }
-        if (joined) {
-            check(members[peer.userId]?.first()?.content?.membership == Membership.JOIN) { "PEER_NOT_JOINED" }
+        val peerMembership = requireNotNull(members[peer.userId]?.first()?.content?.membership) {
+            "ROOM_MEMBERS_PENDING"
+        }
+        if (joined && !allowPeerInvite) check(peerMembership == Membership.JOIN) { "PEER_NOT_JOINED" }
+        return peerMembership
+    }
+
+    private val invitedHistory = HistoryVisibilityEventContent(
+        HistoryVisibilityEventContent.HistoryVisibility.INVITED
+    )
+
+    private suspend fun allowInvitedHistory(client: MatrixClient, id: RoomId) {
+        withTimeout(12_000L) {
+            val state = client.room.getState(id, HistoryVisibilityEventContent::class)
+            if (state.first()?.content?.historyVisibility != invitedHistory.historyVisibility) {
+                client.api.room.sendStateEvent(id, invitedHistory).getOrThrow()
+                state.first { it?.content?.historyVisibility == invitedHistory.historyVisibility }
+            }
         }
     }
 
@@ -215,7 +235,10 @@ internal object MatrixChatManager {
                 val id = if (mapping.roomId != null) RoomId(mapping.roomId) else {
                     val created = client.api.room.createRoom(
                         invite = setOf(UserId(peer.userId)),
-                        initialState = listOf(InitialStateEvent(EncryptionEventContent(rotationPeriodMsgs = 1L), "")),
+                        initialState = listOf(
+                            InitialStateEvent(EncryptionEventContent(rotationPeriodMsgs = 1L), ""),
+                            InitialStateEvent(invitedHistory, "")
+                        ),
                         isDirect = true
                     ).getOrThrow()
                     checkSession(app, session)
@@ -238,29 +261,34 @@ internal object MatrixChatManager {
                 val peer = peer(app, connectionId)
                 val id = RoomId(requireNotNull(ConnectionApi.getMatrixRoom(app, connectionId).data?.roomId))
                 checkTrust(app, session, connectionId, client, peer)
-                // Room summaries and member events can arrive in separate sync updates.
-                // Recheck only local state while waiting; do not repeat peer/room HTTP calls.
-                withTimeout(20_000L) {
-                    while (true) {
-                        try {
-                            checkRoom(client, id, peer, false)
-                            break
-                        } catch (error: RuntimeException) {
-                            if (error.message !in setOf("ROOM_SYNC_PENDING", "ROOM_NOT_ENCRYPTED", "ROOM_MEMBERS_PENDING")) throw error
-                            kotlinx.coroutines.delay(500L)
-                        }
-                    }
-                }
-                checkSession(app, session)
-                check(peer(app, connectionId) == peer) { "PEER_CHANGED" }
-                checkSession(app, session)
-                if (client.room.getById(id).first()?.membership == Membership.INVITE) {
-                    client.api.room.joinRoom(id).getOrThrow()
-                    withTimeout(20_000L) {
-                        client.room.getById(id).first { it?.membership == Membership.JOIN }
-                    }
+                joinApprovedRoom(app, session, connectionId, client, id, peer)
+            }
+        }
+    }
+
+
+    private suspend fun joinApprovedRoom(
+        app: Context, session: String, connectionId: String, client: MatrixClient,
+        id: RoomId, peer: ConnectionApi.MatrixPeer
+    ) {
+        // Wait for room summary and membership state before accepting an invitation.
+        withTimeout(20_000L) {
+            while (true) {
+                try {
+                    checkRoom(client, id, peer, joined = false)
+                    break
+                } catch (error: RuntimeException) {
+                    if (error.message !in setOf("ROOM_SYNC_PENDING", "ROOM_NOT_ENCRYPTED", "ROOM_MEMBERS_PENDING")) throw error
+                    kotlinx.coroutines.delay(500L)
                 }
             }
+        }
+        checkSession(app, session)
+        if (client.room.getById(id).first()?.membership == Membership.INVITE) {
+            check(peer(app, connectionId) == peer) { "PEER_CHANGED" }
+            checkSession(app, session)
+            client.api.room.joinRoom(id).getOrThrow()
+            withTimeout(20_000L) { client.room.getById(id).first { it?.membership == Membership.JOIN } }
         }
     }
 
@@ -334,14 +362,14 @@ internal object MatrixChatManager {
         val (id, expected) = withContext(Dispatchers.IO) { signalRoom(app, session, connectionId) }
         checkSession(app, session)
         checkTrust(app, session, connectionId, client, expected)
-        checkRoom(client, id, expected, true)
+        checkRoom(client, id, expected, joined = true, allowPeerInvite = true)
 
         suspend fun recheckAccess() = withContext(Dispatchers.IO) {
             checkSession(app, session)
             val mapped = signalRoom(app, session, connectionId)
             check(mapped.peer.userId == expected.userId && mapped.roomId == id) { "PEER_MAPPING_CHANGED" }
             checkTrust(app, session, connectionId, client, mapped.peer)
-            checkRoom(client, id, expected, true)
+            checkRoom(client, id, mapped.peer, joined = true, allowPeerInvite = true)
             checkSession(app, session)
         }
 
@@ -425,7 +453,12 @@ internal object MatrixChatManager {
             val (roomId, expected) = signalRoom(app, session, connectionId)
             if (roomId.toString() != room) return@withContext null
             checkTrust(app, session, connectionId, client, expected)
-            checkRoom(client, roomId, expected, true)
+            withTimeout(25_000L) {
+                lock.withLock {
+                    joinApprovedRoom(app, session, connectionId, client, roomId, expected)
+                    checkRoom(client, roomId, expected, true)
+                }
+            }
             val timeline = client.room.getTimelineEvent(roomId, EventId(event)) {
                 allowReplaceContent = false
                 decryptionTimeout = 8.seconds
@@ -514,6 +547,7 @@ internal object MatrixChatManager {
     suspend fun sendCall(context: Context, connection: String, session: String, signal: CallSignal) =
         enqueue(context, connection, session,
             notifyPeer = signal.invitation || signal.outcome || signal.kind == "end",
+            requirePeerJoined = true,
             callAlert = signal.takeIf { it.invitation || it.kind == "end" }) {
             content(RoomMessageEventContent.TextBased.Notice(signal.encode()))
         }
@@ -554,7 +588,7 @@ internal object MatrixChatManager {
     }
 
     private suspend fun enqueue(context: Context, connectionId: String, expectedSession: String?,
-        notifyPeer: Boolean = true, callAlert: CallSignal? = null,
+        notifyPeer: Boolean = true, requirePeerJoined: Boolean = false, callAlert: CallSignal? = null,
         build: suspend MessageBuilder.() -> Unit): String = withContext(Dispatchers.IO) {
         withTimeout(60000L) {
             lock.withLock {
@@ -564,8 +598,11 @@ internal object MatrixChatManager {
                 val client = MatrixClientManager.openForCurrentSession(app).getOrThrow()
                 val (id, peer) = signalRoom(app, session, connectionId)
                 checkTrust(app, session, connectionId, client, peer)
-                checkRoom(client, id, peer, true)
+                val peerMembership = checkRoom(client, id, peer, joined = true,
+                    allowPeerInvite = !requirePeerJoined)
                 check(peer(app, connectionId) == peer) { "PEER_CHANGED" }
+                checkSession(app, session)
+                if (peerMembership == Membership.INVITE) allowInvitedHistory(client, id)
                 checkSession(app, session)
                 if (!notifyPeer) return@withLock client.room.sendMessage(id) { build.invoke(this) }
                 val transaction = kotlinx.coroutines.CompletableDeferred<String>()
