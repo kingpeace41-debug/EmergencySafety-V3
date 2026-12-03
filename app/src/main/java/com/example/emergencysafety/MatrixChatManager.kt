@@ -512,7 +512,9 @@ internal object MatrixChatManager {
     }
 
     suspend fun sendCall(context: Context, connection: String, session: String, signal: CallSignal) =
-        enqueue(context, connection, session, notifyPeer = signal.invitation || signal.outcome || signal.kind == "end") {
+        enqueue(context, connection, session,
+            notifyPeer = signal.invitation || signal.outcome || signal.kind == "end",
+            callAlert = signal.takeIf { it.invitation || it.kind == "end" }) {
             content(RoomMessageEventContent.TextBased.Notice(signal.encode()))
         }
 
@@ -552,7 +554,8 @@ internal object MatrixChatManager {
     }
 
     private suspend fun enqueue(context: Context, connectionId: String, expectedSession: String?,
-        notifyPeer: Boolean = true, build: suspend MessageBuilder.() -> Unit): String = withContext(Dispatchers.IO) {
+        notifyPeer: Boolean = true, callAlert: CallSignal? = null,
+        build: suspend MessageBuilder.() -> Unit): String = withContext(Dispatchers.IO) {
         withTimeout(60000L) {
             lock.withLock {
                 val app = context.applicationContext
@@ -570,7 +573,7 @@ internal object MatrixChatManager {
                     try {
                         withTimeoutOrNull(120_000) {
                             // The event ID is available in sync before timeline decryption.
-                            val eventId = client.api.sync.subscribeAsFlow(Priority.AFTER_DEFAULT)
+                            val sent = client.api.sync.subscribeAsFlow(Priority.AFTER_DEFAULT)
                                 .mapNotNull { response ->
                                     val tx = transaction.await()
                                     response.syncResponse.room?.join?.get(id)?.timeline?.events.orEmpty()
@@ -578,10 +581,11 @@ internal object MatrixChatManager {
                                             event.sender == client.userId &&
                                                 event.content is MegolmEncryptedMessageEventContent &&
                                                 event.unsigned?.transactionId == tx
-                                        }?.id
+                                        }
                                 }.first()
                             checkSession(app, session)
-                            ConnectionApi.wakeMatrixPeer(app, connectionId, peer.deviceId, id.toString(), eventId.toString())
+                            ConnectionApi.wakeMatrixPeer(app, connectionId, peer.deviceId, id.toString(),
+                                sent.id.toString(), callAlert, sent.originTimestamp)
                         }
                     } catch (error: kotlinx.coroutines.CancellationException) {
                         throw error

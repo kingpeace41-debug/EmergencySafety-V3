@@ -84,6 +84,24 @@ class FcmMessagingService : FirebaseMessagingService() {
             val event = message.data["eventId"] ?: return
             if (connection.length != 36 || room.length !in 2..255 || !room.startsWith("!") ||
                 event.length !in 2..255 || !event.startsWith("$")) return
+            val callId = message.data["callId"]
+            val callKind = message.data["callKind"]
+            val deadline = message.data["callDeadline"]?.toLongOrNull()
+            if (callId != null && callKind != null &&
+                Regex("^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$").matches(callId) &&
+                SecureSessionStore.getSessionId(applicationContext) == session
+            ) {
+                when (callKind) {
+                    "end" -> CallAlerts.silence(applicationContext, callId)
+                    "invite", "videoInvite" -> if (deadline != null) {
+                        val remaining = deadline - System.currentTimeMillis()
+                        if (remaining in 1..(CallAlerts.RING_WINDOW_MS + 5_000L)) {
+                            CallAlerts.show(applicationContext, connection, callId, callKind,
+                                remaining.coerceAtMost(CallAlerts.RING_WINDOW_MS))
+                        }
+                    }
+                }
+            }
             val job = OneTimeWorkRequestBuilder<MatrixWakeWorker>()
                 .setBackoffCriteria(androidx.work.BackoffPolicy.LINEAR, 10, java.util.concurrent.TimeUnit.SECONDS)
                 .setInputData(workDataOf("session" to session, "connectionId" to connection,

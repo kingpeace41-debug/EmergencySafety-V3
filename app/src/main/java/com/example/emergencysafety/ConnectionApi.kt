@@ -137,9 +137,13 @@ internal object ConnectionApi {
         return ConnectionApiResult(true, "Sohbet kaydı alındı.", MatrixRoomMapping(mapped))
     }
 
-    fun wakeMatrixPeer(context: Context, connectionId: String, deviceId: String, roomId: String, eventId: String) {
-        request(context, "/matrix/wake/$connectionId", "POST",
-            JSONObject().put("deviceId", deviceId).put("roomId", roomId).put("eventId", eventId))
+    fun wakeMatrixPeer(context: Context, connectionId: String, deviceId: String, roomId: String,
+        eventId: String, callAlert: CallSignal?, observedAt: Long) {
+        val body = JSONObject().put("deviceId", deviceId).put("roomId", roomId).put("eventId", eventId)
+        if (callAlert != null) {
+            body.put("callId", callAlert.id).put("callKind", callAlert.kind).put("callObservedAt", observedAt)
+        }
+        request(context, "/matrix/wake/$connectionId", "POST", body)
     }
 
     fun sendMatrixTestReport(context: Context, body: JSONObject): Boolean =
