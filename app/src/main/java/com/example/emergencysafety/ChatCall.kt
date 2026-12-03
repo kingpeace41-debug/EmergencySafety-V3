@@ -48,6 +48,8 @@ internal class ChatCall(private val activity: AppCompatActivity, private val sco
     private var dialog: AlertDialog? = null
     private var web: WebView? = null
     private var ringtone: android.media.Ringtone? = null
+    private var ringDeadline = 0L
+    private var ringVibrator: android.os.Vibrator? = null
     private var timer: Job? = null
     private var permissionId: String? = null
     private val audio = CallAudio(activity)
@@ -89,9 +91,9 @@ internal class ChatCall(private val activity: AppCompatActivity, private val sco
         timeout()
     }
 
-    private fun timeout() {
+    private fun timeout(duration: Long = CallAlerts.RING_WINDOW_MS) {
         timer?.cancel()
-        timer = scope().launch { delay(50000); fail("Arama zaman aşımına uğradı.") }
+        timer = scope().launch { delay(duration); fail("Arama zaman aşımına uğradı.") }
     }
 
     private fun missingPermissions(): List<String> {
@@ -102,8 +104,7 @@ internal class ChatCall(private val activity: AppCompatActivity, private val sco
 
     private fun permission() {
         phase = "authorizing"
-        ringtone?.stop()
-        ringtone = null
+        stopLocalRinging()
         id?.let { CallAlerts.silence(activity, it) }
         val missing = missingPermissions()
         if (missing.isEmpty()) ready()
@@ -159,13 +160,16 @@ internal class ChatCall(private val activity: AppCompatActivity, private val sco
             if (signal.id == id) { finishCall(notifyPeer = false) }
             return
         }
-        if (signal.id in closed || System.currentTimeMillis() - timestamp !in -5000L..50000L) return
+        if (signal.id in closed || System.currentTimeMillis() - timestamp !in -5000L..CallAlerts.RING_WINDOW_MS) return
         if (signal.invitation && id == null && current() != null) {
+            val remaining = (timestamp + CallAlerts.RING_WINDOW_MS - System.currentTimeMillis())
+                .coerceAtMost(CallAlerts.RING_WINDOW_MS)
+            if (remaining <= 0) return
+            if (activity.hasWindowFocus() && !CallAlerts.claimInApp(activity, signal.id)) return
             begin(signal.id, false, signal.kind == "videoInvite")
-            if (activity.hasWindowFocus() && activity.getSystemService(android.media.AudioManager::class.java).ringerMode == android.media.AudioManager.RINGER_MODE_NORMAL) runCatching {
-                ringtone = android.media.RingtoneManager.getRingtone(activity, android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_RINGTONE))
-                ringtone?.play()
-            }
+            ringDeadline = System.currentTimeMillis() + remaining
+            timeout(remaining)
+            if (activity.hasWindowFocus()) startLocalRinging()
             val name = current()?.first?.let { CallAlerts.name(activity, it) }.orEmpty()
             show(name + if (video) " · Gelen görüntülü arama" else " · Gelen sesli arama", true)
             return
@@ -177,6 +181,35 @@ internal class ChatCall(private val activity: AppCompatActivity, private val sco
             signal.kind == "answer" && phase == "waitingAnswer" ->
                 web?.evaluateJavascript("answer(" + JSONObject.quote(signal.sdp) + ")", null)
         }
+    }
+
+    private fun startLocalRinging() {
+        val audio = activity.getSystemService(android.media.AudioManager::class.java)
+        when (audio.ringerMode) {
+            android.media.AudioManager.RINGER_MODE_NORMAL -> runCatching {
+                ringtone = android.media.RingtoneManager.getRingtone(
+                    activity, android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_RINGTONE))
+                if (android.os.Build.VERSION.SDK_INT >= 28) ringtone?.isLooping = true
+                ringtone?.play()
+            }
+            android.media.AudioManager.RINGER_MODE_VIBRATE -> runCatching {
+                if (android.os.Build.VERSION.SDK_INT >= 26) {
+                    val vibrator = activity.getSystemService(android.os.Vibrator::class.java)
+                    val pattern = android.os.VibrationEffect.createWaveform(longArrayOf(0L, 450L, 650L), 0)
+                    val attributes = android.media.AudioAttributes.Builder()
+                        .setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION_RINGTONE).build()
+                    vibrator.vibrate(pattern, attributes)
+                    ringVibrator = vibrator
+                }
+            }
+        }
+    }
+
+    private fun stopLocalRinging() {
+        ringtone?.stop()
+        ringtone = null
+        ringVibrator?.cancel()
+        ringVibrator = null
     }
 
     fun handleAction(call: String, action: String): Boolean {
@@ -375,12 +408,22 @@ internal class ChatCall(private val activity: AppCompatActivity, private val sco
     private companion object {
         val finishScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     }
-    fun onBackground() { if (web != null || offerer && id != null && permissionId == null) end() }
+    fun onBackground() {
+        if (web != null || offerer && id != null && permissionId == null) {
+            end()
+        } else if (!offerer && phase == "ring") {
+            val call = id ?: return
+            val connection = target?.first ?: return
+            stopLocalRinging()
+            CallAlerts.releaseInApp(call)
+            CallAlerts.show(activity, connection, call, if (video) "videoInvite" else "invite",
+                ringDeadline - System.currentTimeMillis())
+        }
+    }
     private fun clear() {
         audio.close()
         id?.let { CallAlerts.silence(activity, it) }
-        ringtone?.stop()
-        ringtone = null
+        stopLocalRinging()
         id?.let { remember(it) }
         id = null
         permissionId = null

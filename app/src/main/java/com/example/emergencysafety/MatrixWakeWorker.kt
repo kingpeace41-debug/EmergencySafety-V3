@@ -26,12 +26,14 @@ class MatrixWakeWorker(context: Context, parameters: WorkerParameters) : Corouti
             if (delivered?.startsWith("call|") == true && SecureSessionStore.getSessionId(app) == session) {
                 val parts = delivered.split('|')
                 val kind = parts[2]
-                if (kind != "invite" && kind != "videoInvite" || !ActiveChatTracker.isChatVisible(connection)) {
-                    val avatar = if (kind == "invite" || kind == "videoInvite")
-                        ContactAvatar.load(app, connection) else null
-                    if (SecureSessionStore.getSessionId(app) == session)
-                        CallAlerts.show(app, connection, parts[1], kind,
-                            (45000L - (System.currentTimeMillis() - parts[3].toLong())).coerceAtMost(45000L), avatar)
+                val callId = parts[1]
+                val deadline = parts[3].toLong() + CallAlerts.RING_WINDOW_MS
+                fun remaining() = (deadline - System.currentTimeMillis()).coerceAtMost(CallAlerts.RING_WINDOW_MS)
+                if (CallAlerts.show(app, connection, callId, kind, remaining())) {
+                    val avatar = ContactAvatar.load(app, connection)
+                    if (avatar != null && SecureSessionStore.getSessionId(app) == session) {
+                        CallAlerts.show(app, connection, callId, kind, remaining(), avatar)
+                    }
                 }
                 if (kind.endsWith("Missed")) UnseenActivity.update(app, listOf("missed:" + parts[1]),
                     false, session, connection, alert = !ActiveChatTracker.isChatVisible(connection))

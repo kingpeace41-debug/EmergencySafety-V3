@@ -14,6 +14,8 @@ import de.connect2x.trixnity.client.store.KeyStore
 import de.connect2x.trixnity.core.model.keys.Key.Ed25519Key
 import de.connect2x.trixnity.client.room
 import de.connect2x.trixnity.client.room.message.text
+import de.connect2x.trixnity.core.ClientEventEmitter.Priority
+import de.connect2x.trixnity.core.subscribeAsFlow
 import de.connect2x.trixnity.core.model.EventId
 import de.connect2x.trixnity.core.model.RoomId
 import de.connect2x.trixnity.core.model.UserId
@@ -33,6 +35,8 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.mapNotNull
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.sync.Mutex
@@ -422,8 +426,18 @@ internal object MatrixChatManager {
             if (roomId.toString() != room) return@withContext null
             checkTrust(app, session, connectionId, client, expected)
             checkRoom(client, roomId, expected, true)
-            val timeline = client.room.getTimelineEvent(roomId, EventId(event)).first { it?.content != null }
-            val decoded = timeline?.toChatText(roomId, client.userId.toString(), expected.userId)
+            val timeline = client.room.getTimelineEvent(roomId, EventId(event)) {
+                allowReplaceContent = false
+                decryptionTimeout = 8.seconds
+            }.first { candidate ->
+                candidate != null && (candidate.event.content !is MegolmEncryptedMessageEventContent ||
+                    candidate.event.sender.toString() != expected.userId || candidate.content != null)
+            } ?: return@withContext null
+            if (timeline.event.content !is MegolmEncryptedMessageEventContent ||
+                timeline.event.sender.toString() != expected.userId) return@withContext null
+            // A temporary decryption failure must make the wake worker retry.
+            check(timeline.content?.isSuccess == true) { "WAKE_DECRYPTION_PENDING" }
+            val decoded = timeline.toChatText(roomId, client.userId.toString(), expected.userId)
             if (decoded == null || decoded.eventId != event || decoded.outgoing || decoded.receipt != null) return@withContext null
             checkSession(app, session)
             decoded.call?.let {
@@ -555,13 +569,19 @@ internal object MatrixChatManager {
                 val notify = notifications.launch(start = CoroutineStart.UNDISPATCHED) {
                     try {
                         withTimeoutOrNull(120_000) {
-                            val sent = client.room.getTimelineEventsFromNowOn().first { event ->
-                                event.event.roomId == id && event.event.sender == client.userId &&
-                                    event.event.content is MegolmEncryptedMessageEventContent &&
-                                    event.event.unsigned?.transactionId == transaction.await()
-                            }
+                            // The event ID is available in sync before timeline decryption.
+                            val eventId = client.api.sync.subscribeAsFlow(Priority.AFTER_DEFAULT)
+                                .mapNotNull { response ->
+                                    val tx = transaction.await()
+                                    response.syncResponse.room?.join?.get(id)?.timeline?.events.orEmpty()
+                                        .firstOrNull { event ->
+                                            event.sender == client.userId &&
+                                                event.content is MegolmEncryptedMessageEventContent &&
+                                                event.unsigned?.transactionId == tx
+                                        }?.id
+                                }.first()
                             checkSession(app, session)
-                            ConnectionApi.wakeMatrixPeer(app, connectionId, peer.deviceId, id.toString(), sent.event.id.toString())
+                            ConnectionApi.wakeMatrixPeer(app, connectionId, peer.deviceId, id.toString(), eventId.toString())
                         }
                     } catch (error: kotlinx.coroutines.CancellationException) {
                         throw error

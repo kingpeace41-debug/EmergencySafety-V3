@@ -15,22 +15,37 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 
 internal object CallAlerts {
+    const val RING_WINDOW_MS = 50_000L
+
+    private var inAppCall: String? = null
     fun name(context: Context, connection: String): String {
         val email = context.getSharedPreferences("EmergencySafetyConnectionEmails", 0).getString(connection, null)
         return email?.let { ContactNames.getDisplayName(context, it) } ?: "EmergencySafety kişisi"
     }
     private fun manager(context: Context) = context.getSystemService(NotificationManager::class.java)
+    @Synchronized fun claimInApp(context: Context, id: String): Boolean {
+        if (context.getSharedPreferences("handled_calls", 0).contains(id)) return false
+        inAppCall = id
+        manager(context).cancel(id, 1)
+        return true
+    }
+
+    @Synchronized fun releaseInApp(id: String) {
+        if (inAppCall == id) inAppCall = null
+    }
+
     @Synchronized fun silence(context: Context, id: String) {
+        releaseInApp(id)
         context.getSharedPreferences("handled_calls", 0).edit().putBoolean(id, true).apply()
         manager(context).cancel(id, 1)
     }
-    @Synchronized fun show(context: Context, connection: String, id: String, kind: String, remaining: Long, avatar: Bitmap? = null) {
+    @Synchronized fun show(context: Context, connection: String, id: String, kind: String, remaining: Long, avatar: Bitmap? = null): Boolean {
         val incoming = kind == "invite" || kind == "videoInvite"
         val prefs = context.getSharedPreferences("handled_calls", 0)
-        if (incoming && (remaining <= 0 || prefs.contains(id))) return
+        if (incoming && (remaining <= 0 || prefs.contains(id) || inAppCall == id)) return false
         if (!incoming) {
             silence(context, id)
-            return
+            return false
         }
         val video = kind.startsWith("video")
         val channel = "es_ringing_calls_v1"
@@ -38,6 +53,7 @@ internal object CallAlerts {
         if (Build.VERSION.SDK_INT >= 26) {
             val config = NotificationChannel(channel, "Gelen aramalar", NotificationManager.IMPORTANCE_HIGH)
             config.setSound(tone, AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE).build())
+            config.enableVibration(true)
             manager(context).createNotificationChannel(config)
         }
         val intent = Intent(context, YellowSafetyActivity::class.java)
@@ -68,6 +84,11 @@ internal object CallAlerts {
             .setSound(tone).setTimeoutAfter(remaining)
         val built = notification.build()
         built.flags = built.flags or Notification.FLAG_INSISTENT
-        try { manager(context).notify(id, 1, built) } catch (_: SecurityException) {}
+        return try {
+            manager(context).notify(id, 1, built)
+            true
+        } catch (_: SecurityException) {
+            false
+        }
     }
 }
