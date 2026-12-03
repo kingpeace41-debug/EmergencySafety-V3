@@ -84,59 +84,45 @@ internal object MatrixChatManager {
     private fun peer(app: Context, connectionId: String): ConnectionApi.MatrixPeer =
         requireNotNull(ConnectionApi.getMatrixPeer(app, connectionId).data) { "PEER_UNAVAILABLE" }
 
-    private var registeredSession: String? = null
-
-    // Called under lock after Matrix sync has started. Retry on the next open if
-    // the homeserver has not received this device's signing key yet.
-    private fun registerOwnKey(app: Context, session: String, client: MatrixClient) {
-        if (registeredSession == session) return
-        checkSession(app, session)
-        if (ConnectionApi.confirmMatrixSessionDelivery(
-                app, client.deviceId, publicKey = client.signingKey.value.value
-            )) {
-            checkSession(app, session)
-            registeredSession = session
-        }
-    }
-
     private suspend fun checkTrust(
-        app: Context, client: MatrixClient, peer: ConnectionApi.MatrixPeer,
-        allowEnrollment: Boolean = false
+        app: Context,
+        session: String,
+        connectionId: String,
+        client: MatrixClient,
+        expected: ConnectionApi.MatrixPeer
     ) {
-        val user = UserId(peer.userId)
+        checkSession(app, session)
+        val user = UserId(expected.userId)
         check(client.userId != user) { "INVALID_PEER" }
-        val pins = app.getSharedPreferences("matrix_peer_signing_keys", Context.MODE_PRIVATE)
-        val pinId = "${client.userId}|${peer.userId}"
-        val previous = pins.getString(pinId, null)
-        val key = peer.publicKey
-        val binding = key?.let { "${peer.deviceId}|$it" }
-        check(previous == null || previous == binding) { "PEER_PIN_CHANGED" }
-
-        val level = client.key.getTrustLevel(user, peer.deviceId).first()
+        val key = requireNotNull(expected.publicKey) { "PEER_KEY_PENDING" }
+        val level = client.key.getTrustLevel(user, expected.deviceId).first()
         val verified = when (level) {
             is DeviceTrustLevel.Valid -> level.verified
             is DeviceTrustLevel.CrossSigned -> level.verified
             else -> error("PEER_NOT_VERIFIED")
         }
-        if (key == null || binding == null) {
-            check(verified) { "PEER_NOT_VERIFIED" }
+        val signingKey = peerSigningKey(client, expected)
+        check(signingKey.value.value == key) { "PEER_CHANGED" }
+        if (verified) {
+            checkSession(app, session)
             return
         }
 
-        val signingKey = peerSigningKey(client, peer)
-        check(signingKey.value.value == key) { "PEER_CHANGED" }
-        if (previous == null && allowEnrollment) {
-            check(pins.edit().putString(pinId, binding).commit()) { "PEER_PIN_WRITE_FAILED" }
+        // A confirmed connection and its active device binding authorize new device keys.
+        // Recheck the directory before granting trust to avoid enrolling a stale lookup.
+        withContext(Dispatchers.IO) {
+            checkSession(app, session)
+            check(peer(app, connectionId) == expected) { "PEER_MAPPING_CHANGED" }
+            checkSession(app, session)
         }
-        if (verified) return
-        check(allowEnrollment) { "PEER_NOT_VERIFIED" }
         client.di.get<KeyTrustService>().trustAndSignKeys(setOf(signingKey), user)
-        val confirmed = client.key.getTrustLevel(user, peer.deviceId).first()
+        val confirmed = client.key.getTrustLevel(user, expected.deviceId).first()
         check(when (confirmed) {
             is DeviceTrustLevel.Valid -> confirmed.verified
             is DeviceTrustLevel.CrossSigned -> confirmed.verified
             else -> false
         }) { "PEER_NOT_VERIFIED" }
+        checkSession(app, session)
     }
 
     internal suspend fun peerSigningKey(client: MatrixClient, peer: ConnectionApi.MatrixPeer): Ed25519Key {
@@ -217,10 +203,9 @@ internal object MatrixChatManager {
                 val app = context.applicationContext
                 val session = requireNotNull(SecureSessionStore.getSessionId(app))
                 val client = MatrixClientManager.openForCurrentSession(app).getOrThrow()
-                registerOwnKey(app, session, client)
                 val peer = peer(app, connectionId)
                 checkSession(app, session)
-                checkTrust(app, client, peer, allowEnrollment = true)
+                checkTrust(app, session, connectionId, client, peer)
                 val mapping = requireNotNull(ConnectionApi.getMatrixRoom(app, connectionId).data) { "ROOM_MAPPING_UNAVAILABLE" }
                 checkSession(app, session)
                 val id = if (mapping.roomId != null) RoomId(mapping.roomId) else {
@@ -248,7 +233,7 @@ internal object MatrixChatManager {
                 val client = MatrixClientManager.openForCurrentSession(app).getOrThrow()
                 val peer = peer(app, connectionId)
                 val id = RoomId(requireNotNull(ConnectionApi.getMatrixRoom(app, connectionId).data?.roomId))
-                checkTrust(app, client, peer)
+                checkTrust(app, session, connectionId, client, peer)
                 // Room summaries and member events can arrive in separate sync updates.
                 // Recheck only local state while waiting; do not repeat peer/room HTTP calls.
                 withTimeout(20_000L) {
@@ -344,14 +329,14 @@ internal object MatrixChatManager {
         val client = MatrixSyncManager.start(app)
         val (id, expected) = withContext(Dispatchers.IO) { signalRoom(app, session, connectionId) }
         checkSession(app, session)
-        checkTrust(app, client, expected)
+        checkTrust(app, session, connectionId, client, expected)
         checkRoom(client, id, expected, true)
 
         suspend fun recheckAccess() = withContext(Dispatchers.IO) {
             checkSession(app, session)
             val mapped = signalRoom(app, session, connectionId)
-            check(mapped.peer == expected && mapped.roomId == id) { "PEER_CHANGED" }
-            checkTrust(app, client, expected)
+            check(mapped.peer.userId == expected.userId && mapped.roomId == id) { "PEER_MAPPING_CHANGED" }
+            checkTrust(app, session, connectionId, client, mapped.peer)
             checkRoom(client, id, expected, true)
             checkSession(app, session)
         }
@@ -435,7 +420,7 @@ internal object MatrixChatManager {
             val client = MatrixSyncManager.start(app)
             val (roomId, expected) = signalRoom(app, session, connectionId)
             if (roomId.toString() != room) return@withContext null
-            checkTrust(app, client, expected)
+            checkTrust(app, session, connectionId, client, expected)
             checkRoom(client, roomId, expected, true)
             val timeline = client.room.getTimelineEvent(roomId, EventId(event)).first { it?.content != null }
             val decoded = timeline?.toChatText(roomId, client.userId.toString(), expected.userId)
@@ -497,7 +482,7 @@ internal object MatrixChatManager {
             check(expectedSession == null || expectedSession == session) { "SESSION_CHANGED" }
             val client = MatrixClientManager.openForCurrentSession(app).getOrThrow()
             val (roomId, peer) = signalRoom(app, session, connectionId)
-            checkTrust(app, client, peer)
+            checkTrust(app, session, connectionId, client, peer)
             checkRoom(client, roomId, peer, true)
             checkSession(app, session)
             action(client, roomId)
@@ -561,7 +546,7 @@ internal object MatrixChatManager {
                 check(expectedSession == null || expectedSession == session) { "SESSION_CHANGED" }
                 val client = MatrixClientManager.openForCurrentSession(app).getOrThrow()
                 val (id, peer) = signalRoom(app, session, connectionId)
-                checkTrust(app, client, peer)
+                checkTrust(app, session, connectionId, client, peer)
                 checkRoom(client, id, peer, true)
                 check(peer(app, connectionId) == peer) { "PEER_CHANGED" }
                 checkSession(app, session)

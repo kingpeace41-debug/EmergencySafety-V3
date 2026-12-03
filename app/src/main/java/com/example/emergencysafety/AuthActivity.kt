@@ -1054,19 +1054,26 @@ class AuthActivity : AppCompatActivity() {
     private data class ApiResult(
         val success: Boolean,
         val message: String,
-        val data: JSONObject
+        val data: JSONObject,
+        val httpStatus: Int? = null
     )
 
     private fun startDeviceSession(userId: String, bootstrap: String): ApiResult {
-        return try {
-            val proof = kotlinx.coroutines.runBlocking {
+        val proof = try {
+            kotlinx.coroutines.runBlocking {
                 kotlinx.coroutines.withTimeout(15_000L) {
                     MatrixClientManager.buildResumeProof(applicationContext, userId, bootstrap)
                 }
             }
-            if (proof == null) return postJson("/auth/session/start", JSONObject(), bootstrap)
+        } catch (_: Exception) {
+            null
+        }
+        if (proof == null) return postJson("/auth/session/start", JSONObject(), bootstrap)
 
+        return try {
             val response = postJson("/auth/session/resume", proof, bootstrap)
+            // A rejected proof leaves the one-use login credential available for regular sign-in.
+            if (response.httpStatus == 409) return postJson("/auth/session/start", JSONObject(), bootstrap)
             if (response.success) {
                 check(response.data.optBoolean("matrixDeviceResumed"))
                 MatrixClientManager.bindResumedStorage(applicationContext, userId,
@@ -1195,7 +1202,8 @@ class AuthActivity : AppCompatActivity() {
                     "Sunucu isteği tamamlayamadı. Tekrar deneyin."
                 ),
 
-                data = json
+                data = json,
+                httpStatus = status
             )
 
         } catch (e: Exception) {
@@ -1231,7 +1239,7 @@ class AuthActivity : AppCompatActivity() {
                 )
 
                 if (matrixResult.success) {
-                    MatrixClientManager.resumeOnSignIn(applicationContext, userId, accessToken)
+                    MatrixClientManager.prepareOnSignIn(applicationContext, userId, accessToken)
                     accountPreferences.edit()
                         .putString(
                             "matrix_initialized_user_id",

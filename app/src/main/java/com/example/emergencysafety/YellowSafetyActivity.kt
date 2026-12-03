@@ -340,7 +340,6 @@ class YellowSafetyActivity : AppCompatActivity() {
     private var privateSendButton: TextView? = null
     private var isSendingMessage = false
     private var isMatrixChat = false
-    private var retryAfterVerification: String? = null
     private var matrixChatReady = false
     private var matrixChatJob: Job? = null
     private var matrixSendJob: Job? = null
@@ -854,10 +853,6 @@ class YellowSafetyActivity : AppCompatActivity() {
             activePrivateConnection?.let { connection ->
                 ActiveChatTracker.setVisibleChat(connection.id)
                 if (isMatrixChat) {
-                    if (retryAfterVerification == connection.id) {
-                        retryAfterVerification = null
-                        startMatrixChat(connection)
-                    }
                     loadEmergencyHistory(connection)
                     return@let
                 }
@@ -1956,14 +1951,6 @@ class YellowSafetyActivity : AppCompatActivity() {
             }
             tray.addView(option, LinearLayout.LayoutParams(0, -2, 1f))
         }
-        tray.addView(createText("Cihazı doğrula", 12f, gold).apply {
-            gravity = Gravity.CENTER
-            setPadding(dp(4), dp(10), dp(4), dp(8))
-            setOnClickListener {
-                tray.visibility = View.GONE
-                openDeviceVerification(connection)
-            }
-        }, LinearLayout.LayoutParams(0, -2, 1f))
         screen.addView(tray)
         val card = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
@@ -2176,21 +2163,9 @@ class YellowSafetyActivity : AppCompatActivity() {
                 val reason = error.message?.takeIf { it.matches(Regex("[A-Z_]{1,64}")) }
                     ?: error.javaClass.simpleName
                 android.util.Log.w("MatrixChat", "open stage=$stage retry=$retry reason=$reason")
-                if (error.message == "PEER_NOT_VERIFIED" || error.message == "PEER_PIN_CHANGED") {
-                    matrixChatReady = false
-                    refreshComposerAction()
-                    privateStatusText?.apply {
-                        text = if (error.message == "PEER_PIN_CHANGED") {
-                            "Karşı cihazın kimliği değişti. Yeniden doğrulamak için dokun."
-                        } else {
-                            "Karşı cihaz doğrulanmalı. Doğrulamayı açmak için dokun."
-                        }
-                        setOnClickListener { openDeviceVerification(connection) }
-                    }
-                    return@launch
-                }
                 val transientFailure = timedOut || error is java.io.IOException || error.message in setOf(
-                    "PEER_UNAVAILABLE", "ROOM_MAPPING_UNAVAILABLE", "ROOM_SYNC_PENDING", "ROOM_MEMBERS_PENDING"
+                    "PEER_UNAVAILABLE", "PEER_KEY_PENDING", "PEER_NOT_VERIFIED", "PEER_MAPPING_CHANGED",
+                    "ROOM_MAPPING_UNAVAILABLE", "ROOM_SYNC_PENDING", "ROOM_MEMBERS_PENDING"
                 )
                 val retryDelays = longArrayOf(5_000L, 15_000L, 45_000L)
                 if (transientFailure && retry < retryDelays.size) {
@@ -2208,18 +2183,13 @@ class YellowSafetyActivity : AppCompatActivity() {
                     "PEER_UNAVAILABLE" -> "Karşı cihaz eşleştirmesi alınamadı."
                     "ROOM_MAPPING_UNAVAILABLE" -> "Sohbetin oda kaydı alınamadı."
                     "PEER_NOT_JOINED" -> "Karşı taraf da bu kişiyle şifreli sohbeti açmalı."
-                    "PEER_CHANGED" -> "Karşı cihazın kimliği değişti. Gönderim durduruldu."
+                    "PEER_KEY_PENDING", "PEER_NOT_VERIFIED" -> "Karşı cihazın şifreleme anahtarı henüz hazır değil."
+                    "PEER_CHANGED" -> "Karşı cihazın şifreleme anahtarı doğrulanamadı."
                     else -> if (timedOut) "Şifreli oda zamanında hazırlanamadı." else "Şifreli sohbet şu anda açılamadı."
                 }
                 showMatrixChatRetry(connection, message)
             }
         }
-    }
-
-    private fun openDeviceVerification(connection: ConnectionApiItem) {
-        retryAfterVerification = connection.id
-        startActivity(Intent(this, MatrixTestActivity::class.java)
-            .putExtra("matrix_verify_connection", connection.id))
     }
 
     private fun showMatrixChatRetry(connection: ConnectionApiItem, message: String) {

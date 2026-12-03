@@ -77,12 +77,10 @@ internal object MatrixClientManager {
             .putBoolean("reauth_$session", true).commit())
     }
 
-    internal suspend fun resumeOnSignIn(context: Context, userId: String, accessToken: String) {
+    internal suspend fun prepareOnSignIn(context: Context, userId: String, accessToken: String) {
         val app = context.applicationContext
-        val session = SecureSessionStore.getSessionId(app) ?: return
         if (SecureSessionStore.getUserId(app) == userId &&
-            SecureSessionStore.getAccessToken(app) == accessToken &&
-            deviceStorage(app).getBoolean("reauth_$session", false)
+            SecureSessionStore.getAccessToken(app) == accessToken
         ) {
             openForCurrentSession(app).getOrThrow()
         }
@@ -158,7 +156,7 @@ internal object MatrixClientManager {
                     // Confirm only after persistent storage has been opened successfully.
                     // The server endpoint is idempotent; retry on the next open if it fails.
                     try {
-                        check(ConnectionApi.confirmMatrixSessionDelivery(app, client.deviceId.toString())) {
+                        check(ConnectionApi.confirmMatrixSessionDelivery(app, client.deviceId, client.signingKey.value.value)) {
                             "Matrix delivery confirmation failed"
                         }
                         check(SecureSessionStore.getSessionId(app) == sessionId)
