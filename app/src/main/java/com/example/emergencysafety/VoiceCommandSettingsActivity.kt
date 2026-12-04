@@ -114,7 +114,7 @@ class VoiceCommandSettingsActivity : AppCompatActivity() {
         val prefs = getSharedPreferences(VoiceCommand.PREFS, MODE_PRIVATE)
         val savedPhrases = VoiceCommand.entries.associateWith { SedaPhraseMatcher.words(it.read(prefs)) }
         val needsCustom = savedPhrases.values.any { words ->
-            words.firstOrNull() !in VoiceCommand.colors || words.getOrNull(1) == "10"
+            words.firstOrNull() !in VoiceCommand.colors
         }
         customMode = savedInstanceState?.getBoolean("custom_mode")
             ?: prefs.getBoolean("custom_mode", needsCustom)
@@ -122,10 +122,8 @@ class VoiceCommandSettingsActivity : AppCompatActivity() {
         val colorAdapter = spinnerAdapter(listOf("Seç") + VoiceCommand.colors.map { color ->
             color.replaceFirstChar { it.titlecase(SedaPhraseMatcher.turkish) }
         })
-        val colorNumbers = VoiceCommand.numbers
-        val customNumbers = 10..colorNumbers.last
-        val colorNumberAdapter = spinnerAdapter(listOf("Seç") + colorNumbers.map(Int::toString))
-        val customNumberAdapter = spinnerAdapter(listOf("Seç") + customNumbers.map(Int::toString))
+        val numbers = VoiceCommand.numbers
+        val numberAdapter = spinnerAdapter(listOf("Seç") + numbers.map(Int::toString), compact = true)
 
         rows = VoiceCommand.entries.associateWith { command ->
             val row = LayoutInflater.from(this).inflate(R.layout.row_voice_command, table, false)
@@ -142,11 +140,10 @@ class VoiceCommandSettingsActivity : AppCompatActivity() {
             color.setSelection(savedInstanceState?.getInt(command.key + "_color")
                 ?: (VoiceCommand.colors.indexOf(saved.firstOrNull()) + 1))
             word.setText(savedInstanceState?.getString(command.key + "_word") ?: saved.firstOrNull())
-            val range = if (customMode) customNumbers else colorNumbers
-            number.adapter = if (customMode) customNumberAdapter else colorNumberAdapter
+            number.adapter = numberAdapter
             val selected = savedInstanceState?.getInt(command.key + "_number")
                 ?: saved.getOrNull(1)?.toIntOrNull()
-            number.setSelection(selected?.takeIf { it in range }?.let { it - range.first + 1 } ?: 0)
+            number.setSelection(selected?.takeIf { it in numbers }?.let { it - numbers.first + 1 } ?: 0)
             table.addView(row)
             CommandRow(color, word, number)
         }
@@ -156,7 +153,7 @@ class VoiceCommandSettingsActivity : AppCompatActivity() {
             findViewById<TextView>(R.id.voiceCommandMethodLabel).text = if (customMode) "Kelime" else "Renk"
             findViewById<TextView>(R.id.voiceCommandInstructions).text = if (customMode)
                 "Her komut için bir kelime yaz ve 10–99 arasından sayı seç. Dinleme açıkken komutunu kısa arayla iki kez söyle."
-            else "Her komut için bir renk ve 11–99 arasından sayı seç. Dinleme açıkken komutunu kısa arayla iki kez söyle."
+            else "Her komut için bir renk ve 10–99 arasından sayı seç. Dinleme açıkken komutunu kısa arayla iki kez söyle."
             modeButton.text = if (customMode) "RENK VE SAYIYA DÖN" else "ŞİFREMİ KENDİM BELİRLEYECEĞİM"
             rows.values.forEach { row ->
                 row.color.visibility = if (customMode) View.GONE else View.VISIBLE
@@ -165,14 +162,7 @@ class VoiceCommandSettingsActivity : AppCompatActivity() {
         }
         showMode()
         modeButton.setOnClickListener {
-            val nextCustomMode = !customMode
-            val range = if (nextCustomMode) customNumbers else colorNumbers
-            rows.values.forEach { row ->
-                val selected = selectedNumber(row)
-                row.number.adapter = if (nextCustomMode) customNumberAdapter else colorNumberAdapter
-                row.number.setSelection(selected?.takeIf { it in range }?.let { it - range.first + 1 } ?: 0)
-            }
-            customMode = nextCustomMode
+            customMode = !customMode
             showMode()
         }
 
@@ -224,13 +214,17 @@ class VoiceCommandSettingsActivity : AppCompatActivity() {
 
     private fun selectedNumber(row: CommandRow) = row.number.selectedItem?.toString()?.toIntOrNull()
 
-    private fun spinnerAdapter(values: List<String>) = object : ArrayAdapter<String>(
+    private fun spinnerAdapter(values: List<String>, compact: Boolean = false) = object : ArrayAdapter<String>(
         this, android.R.layout.simple_spinner_item, values
     ) {
         override fun getView(position: Int, convertView: View?, parent: ViewGroup): View =
             (super.getView(position, convertView, parent) as TextView).apply {
                 setTextColor(Color.WHITE)
                 textSize = 15f
+                if (compact) {
+                    setPadding(0, 0, 0, 0)
+                    gravity = android.view.Gravity.CENTER
+                }
             }
     }.apply { setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
 

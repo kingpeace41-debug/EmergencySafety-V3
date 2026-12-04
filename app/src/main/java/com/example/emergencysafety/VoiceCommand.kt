@@ -18,6 +18,6 @@ internal enum class VoiceCommand(
     companion object {
         const val PREFS = "VoiceCommandSettings"
         val colors = listOf("mavi", "kırmızı", "sarı", "yeşil", "siyah", "beyaz")
-        val numbers = 11..99
+        val numbers = 10..99
     }
 }

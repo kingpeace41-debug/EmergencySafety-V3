@@ -35,7 +35,7 @@ internal data class SafeZone(val name: String, val latitude: Double, val longitu
     }[0]
 
     companion object {
-        const val RADIUS = 150
+        const val RADIUS = 75
         const val MAX = 4
         const val PREFS = "SafeZones"
 
@@ -91,7 +91,7 @@ class SafeZonesActivity : AppCompatActivity() {
             setTextColor(Color.WHITE)
         })
         rows.addView(TextView(this).apply {
-            text = "Ana sayfadaki güç tuşuna basarak sesli dinlemeyi aç. Kayıtlı bir güvenli alanın yaklaşık 150 metre yakınına geldiğinde dinleme duraklar. Kayıtlı alanların dışına çıktığında kendiliğinden devam eder. İlk alanını eklediğinde dinleme zaten açıksa güç tuşuna basıp kapat ve tekrar aç. En fazla dört güvenli alan kaydedebilirsin."
+            text = "Ana sayfadaki güç tuşuna basarak sesli dinlemeyi aç. Kayıtlı bir güvenli alanın 75 metre yarıçaplı alanına girdiğinde dinleme duraklar. Kayıtlı alanların dışına çıktığında kendiliğinden devam eder. İlk alanını eklediğinde dinleme zaten açıksa güç tuşuna basıp kapat ve tekrar aç. En fazla dört güvenli alan kaydedebilirsin."
             setTextColor(Color.WHITE)
             textSize = 15f
         })

@@ -72,7 +72,7 @@ internal val emergencySafetyGuide = listOf(
         3. Başka bir yer için “Haritadan seç”e dokun. Haritayı yakınlaştır, alanın merkezine dokun, kırmızı işareti kontrol et ve “İşaretli konumu kullan”ı seç. Haritanın yüklenmesi için internet gerekir.
         4. “Ev” gibi bir ad yaz ve “Kaydet”e dokun. Bir alanı silmek için listedeki adının yanındaki “Kaldır” işlemini onayla.
 
-        İlk alanı eklediğinde dinleme açıksa ana sayfadaki güç tuşuyla kapatıp tekrar aç. Dinleme açıkken telefon kayıtlı bir alanın yaklaşık 150 metre yakınına girdiğinde dinleme duraklar. Alanların dışına çıkınca kendiliğinden sürer. Geçişin algılanması konum doğruluğuna ve telefonun güncelleme sıklığına bağlıdır. Güvenli alan içinde sesli komut bekliyorsan önce dinleme bildirimini kontrol et. Gerektiğinde manuel protokolü kullanabilirsin.
+        İlk alanı eklediğinde dinleme açıksa ana sayfadaki güç tuşuyla kapatıp tekrar aç. Dinleme açıkken telefon kayıtlı bir alanın 75 metre yarıçaplı alanına (150 metre çap) girdiğinde dinleme duraklar. Alanların dışına çıkınca kendiliğinden sürer. Geçişin algılanması konum doğruluğuna ve telefonun güncelleme sıklığına bağlıdır. Güvenli alan içinde sesli komut bekliyorsan önce dinleme bildirimini kontrol et. Gerektiğinde manuel protokolü kullanabilirsin.
 
         En fazla dört güvenli alan kaydedebilirsin.
         """.trimIndent(),

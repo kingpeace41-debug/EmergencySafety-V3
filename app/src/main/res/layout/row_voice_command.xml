@@ -49,7 +49,7 @@
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_gravity="center_vertical"
-        android:layout_weight="0.62"
+        android:layout_weight="0.85"
         android:backgroundTint="#FFB3B3"
         android:minHeight="48dp"
         android:spinnerMode="dropdown" />

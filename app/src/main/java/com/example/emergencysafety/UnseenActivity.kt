@@ -29,11 +29,14 @@ internal object UnseenActivity {
     private fun owner(ctx: Context, session: String, id: String) =
         prefs(ctx).getString("owner:$session:$id", null)?.takeIf(String::isNotBlank)
 
-    fun rowCount(ctx: Context, connection: String, legacyCount: Int): Int {
+    fun chatCount(ctx: Context): Int {
         val session = SecureSessionStore.getSessionId(ctx) ?: return 0
-        val keys = unread(ctx, session).filter { owner(ctx, session, it) == connection }
-        val legacy = keys.count { it.startsWith("legacy:") }
-        return maxOf(legacy, legacyCount) + keys.size - legacy
+        return unread(ctx, session).count { !it.startsWith("invite:") }
+    }
+
+    fun rowCount(ctx: Context, connection: String): Int {
+        val session = SecureSessionStore.getSessionId(ctx) ?: return 0
+        return unread(ctx, session).count { !it.startsWith("invite:") && owner(ctx, session, it) == connection }
     }
 
     @Synchronized

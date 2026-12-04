@@ -330,7 +330,6 @@ class YellowSafetyActivity : AppCompatActivity() {
     private var pendingNotificationConnectionId: String = ""
     private var connectionsContainer: LinearLayout? = null
     private var shouldRefreshConnectionsOnResume = false
-    private var unreadCountsByConnection: Map<String, Int> = emptyMap()
 
     private var activePrivateConnection: ConnectionApiItem? = null
     private var privateMessagesColumn: LinearLayout? = null
@@ -767,6 +766,7 @@ class YellowSafetyActivity : AppCompatActivity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (!hasFocus || !isMatrixChat) return
+        activePrivateConnection?.let { markVisiblePrivateMessagesRead(it) }
         scheduleMatrixReceipts()
         if (matrixChatReady && locationRequested && locationDraft) {
             activePrivateConnection?.let { sendComposer(it) }
@@ -1405,7 +1405,6 @@ class YellowSafetyActivity : AppCompatActivity() {
                 }
                 return@Thread
             }
-            val summaryResult = ConnectionApi.getMessageSummary(this)
             // En son mesajlasilan baglantiyi listenin basina tasimak icin
             // mevcut mesaj API'sinden son mesajlari al.
             val recentMessages = ConnectionApi.getInbox(this, 50)
@@ -1416,11 +1415,6 @@ class YellowSafetyActivity : AppCompatActivity() {
                 .mapValues { (_, messages) ->
                     messages.maxOf { parseServerTime(it.createdAt) }
                 }
-
-            val unreadCounts = summaryResult.data
-                ?.unreadByConnection
-                ?.associate { it.connectionId to it.count }
-                ?: emptyMap()
 
             runOnUiThread {
                 if (isFinishing || isDestroyed || isChatOpen) {
@@ -1433,8 +1427,6 @@ class YellowSafetyActivity : AppCompatActivity() {
                     addListStatus(container, result.message)
                     return@runOnUiThread
                 }
-
-                unreadCountsByConnection = unreadCounts
 
                 val connections = result.data.orEmpty()
 
@@ -1479,8 +1471,7 @@ class YellowSafetyActivity : AppCompatActivity() {
                 ).forEach { connection ->
                     addPrivateConversationRow(
                         container,
-                        connection,
-                        unreadCountsByConnection[connection.id] ?: 0
+                        connection
                     )
                 }
             }
@@ -1582,8 +1573,7 @@ class YellowSafetyActivity : AppCompatActivity() {
 
     private fun addPrivateConversationRow(
         container: LinearLayout,
-        connection: ConnectionApiItem,
-        unreadCount: Int
+        connection: ConnectionApiItem
     ) {
         val displayName = ContactNames.getDisplayName(this, connection.email)
 
@@ -1632,7 +1622,7 @@ class YellowSafetyActivity : AppCompatActivity() {
             )
         )
 
-        val initialCount = UnseenActivity.rowCount(this, connection.id, unreadCount)
+        val initialCount = UnseenActivity.rowCount(this, connection.id)
         val unreadBadge = TextView(this).apply {
             text = if (initialCount > 99) "99+" else initialCount.toString()
             textSize = 10f
@@ -1649,7 +1639,7 @@ class YellowSafetyActivity : AppCompatActivity() {
 
         val badgeListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
             if (key?.startsWith("unread:") == true || key?.startsWith("owner:") == true) {
-                val n = UnseenActivity.rowCount(this, connection.id, unreadCount)
+                val n = UnseenActivity.rowCount(this, connection.id)
                 unreadBadge.text = if (n > 99) "99+" else n.toString()
                 unreadBadge.visibility = if (n > 0) View.VISIBLE else View.GONE
             }
@@ -1842,6 +1832,7 @@ class YellowSafetyActivity : AppCompatActivity() {
             setPadding(dp(3), dp(8), dp(3), dp(8))
 
             setOnScrollChangeListener { _, _, _, _, _ ->
+                markVisiblePrivateMessagesRead(connection)
                 scheduleMatrixReceipts()
             }
         }
@@ -2060,7 +2051,10 @@ class YellowSafetyActivity : AppCompatActivity() {
                         addedAlert = true
                 }
             }
-            if (addedAlert) privateMessagesScroll?.post { privateMessagesScroll?.fullScroll(View.FOCUS_DOWN) }
+            privateMessagesScroll?.post {
+                if (addedAlert) privateMessagesScroll?.fullScroll(View.FOCUS_DOWN)
+                markVisiblePrivateMessagesRead(connection)
+            }
         }
     }
 
@@ -2237,26 +2231,26 @@ class YellowSafetyActivity : AppCompatActivity() {
                 delay(200L)
                 receiptCheckPending = false
                 try {
+                    val visible = Rect()
+                    val read = if (hasWindowFocus() && lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
+                        val seenCalls = missedCards.filterValues { it.getGlobalVisibleRect(visible) && visible.height() >= minOf(it.height, dp(24)) }.keys
+                        UnseenActivity.update(applicationContext, seenCalls.map { "missed:$it" }, true)
+                        seenCalls.forEach { missedCards.remove(it) }
+                        matrixIncomingBubbles.filter { (id, bubble) ->
+                            matrixIncomingReceipts[id] != MatrixChatManager.Receipt.READ && bubble.height > 0 &&
+                                bubble.getGlobalVisibleRect(visible) && visible.height() >= minOf(bubble.height, dp(24))
+                        }.keys.toList()
+                    } else emptyList()
+                    UnseenActivity.update(applicationContext, read.map { "matrix:$it" }, true)
                     val delivered = pendingMatrixDeliveries.filter { it !in matrixIncomingReceipts }
                     for (batch in delivered.chunked(50)) {
                         MatrixChatManager.sendReceipt(applicationContext, connection.id, MatrixChatManager.Receipt.DELIVERED, batch)
                         batch.forEach { matrixIncomingReceipts.putIfAbsent(it, MatrixChatManager.Receipt.DELIVERED) }
                     }
                     pendingMatrixDeliveries.removeAll(matrixIncomingReceipts.keys)
-                    val visible = Rect()
-                    if (hasWindowFocus() && lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
-                        val seenCalls = missedCards.filterValues { it.getGlobalVisibleRect(visible) && visible.height() >= minOf(it.height, dp(24)) }.keys
-                        UnseenActivity.update(applicationContext, seenCalls.map { "missed:$it" }, true)
-                        seenCalls.forEach { missedCards.remove(it) }
-                        val read = matrixIncomingBubbles.filter { (id, bubble) ->
-                            matrixIncomingReceipts[id] != MatrixChatManager.Receipt.READ && bubble.height > 0 &&
-                                bubble.getGlobalVisibleRect(visible) && visible.height() >= minOf(bubble.height, dp(24))
-                        }.keys.toList()
-                        for (batch in read.chunked(50)) {
-                            UnseenActivity.update(applicationContext, batch.map { "matrix:$it" }, true)
-                            MatrixChatManager.sendReceipt(applicationContext, connection.id, MatrixChatManager.Receipt.READ, batch)
-                            batch.forEach { matrixIncomingReceipts[it] = MatrixChatManager.Receipt.READ }
-                        }
+                    for (batch in read.chunked(50)) {
+                        MatrixChatManager.sendReceipt(applicationContext, connection.id, MatrixChatManager.Receipt.READ, batch)
+                        batch.forEach { matrixIncomingReceipts[it] = MatrixChatManager.Receipt.READ }
                     }
                     retryDelay = 1_000L
                 } catch (_: TimeoutCancellationException) {
@@ -2913,7 +2907,9 @@ class YellowSafetyActivity : AppCompatActivity() {
     private fun markVisiblePrivateMessagesRead(
         connection: ConnectionApiItem
     ) {
-        if (!isChatOpen) return
+        if (!isChatOpen || !hasWindowFocus() ||
+            !lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
+        ) return
         if (activePrivateConnection?.id != connection.id) return
 
         val scroll = privateMessagesScroll ?: return

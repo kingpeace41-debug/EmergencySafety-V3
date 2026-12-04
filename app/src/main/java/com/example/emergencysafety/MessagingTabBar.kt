@@ -55,9 +55,22 @@ class MessagingTabBar @JvmOverloads constructor(
     private val green = Color.rgb(45, 130, 82)
     private val red = Color.rgb(170, 48, 58)
 
+    private val chatBadgeListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key?.startsWith("unread:") == true) updateChatBadge(UnseenActivity.chatCount(context))
+    }
+
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        post { bindTabs() }
+        UnseenActivity.prefs(context).registerOnSharedPreferenceChangeListener(chatBadgeListener)
+        post {
+            bindTabs()
+            updateChatBadge(UnseenActivity.chatCount(context))
+        }
+    }
+
+    override fun onDetachedFromWindow() {
+        UnseenActivity.prefs(context).unregisterOnSharedPreferenceChangeListener(chatBadgeListener)
+        super.onDetachedFromWindow()
     }
 
     private fun bindTabs() {
@@ -1134,7 +1147,6 @@ class MessagingTabBar @JvmOverloads constructor(
                     val summary = result.data
 
                     if (summary != null) {
-                        updateChatBadge(summary.unreadTotal)
                         updateRequestBadge(summary.pendingInvitations)
                     }
                 }

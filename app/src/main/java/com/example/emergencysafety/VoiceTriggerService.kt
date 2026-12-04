@@ -146,9 +146,8 @@ class VoiceTriggerService : Service() {
             override fun onLocationResult(result: LocationResult) {
                 val fix = result.lastLocation ?: return
                 if (redCodeInProgress || !fix.hasAccuracy() || fix.accuracy > 75f) return
-                val maxDistance = SafeZone.RADIUS + if (safeZonePaused) 35 else 0
                 val inside = SafeZone.load(this@VoiceTriggerService).any {
-                    it.distance(fix) + fix.accuracy <= maxDistance
+                    it.distance(fix) + fix.accuracy <= SafeZone.RADIUS
                 }
                 updatePaused(inside)
                 staleZone?.cancel()
