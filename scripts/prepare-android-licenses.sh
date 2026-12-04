@@ -56,29 +56,13 @@ output.replace(aar)
 PY
 
 cp "$source/LICENSE" "$licenses/sherpa-onnx.txt"
-ort="https://raw.githubusercontent.com/microsoft/onnxruntime/v1.24.3"
-# The corresponding published Microsoft Android artifact also carries distribution notices.
-if ! fetch "$ort/LICENSE" "$licenses/onnxruntime.txt" ||
-   ! fetch "$ort/ThirdPartyNotices.txt" "$licenses/onnxruntime-notices.txt"; then
-    fetch "https://repo.maven.apache.org/maven2/com/microsoft/onnxruntime/onnxruntime-android/1.24.3/onnxruntime-android-1.24.3.aar" "$scratch/onnxruntime.aar"
-    python3 - "$scratch/onnxruntime.aar" "$licenses" <<'PY'
-import pathlib
-import sys
-import zipfile
-
-aar, out = map(pathlib.Path, sys.argv[1:])
-with zipfile.ZipFile(aar) as artifact:
-    entries = {pathlib.PurePosixPath(item).name.lower(): item for item in artifact.namelist()}
-    for candidates, target in [
-        (("license", "license.txt", "license.md"), "onnxruntime.txt"),
-        (("thirdpartynotices.txt", "thirdpartynotices.md"), "onnxruntime-notices.txt"),
-    ]:
-        match = next((entries[name] for name in candidates if name in entries), None)
-        if match is None:
-            raise SystemExit(f"No ONNX Runtime distribution text for {target}")
-        (out / target).write_bytes(artifact.read(match))
-PY
-fi
+# Microsoft ships the version's license and consolidated notices in its PyPI distribution.
+# The static Android archive and the Maven AAR do not include those documents.
+ort_wheel="https://files.pythonhosted.org/packages/03/4b/f96b46c1866a293ed23ca2cf5e5a63d413ad3a951da60dd877e3c56cbbca/onnxruntime-1.24.3-cp311-cp311-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl"
+fetch "$ort_wheel" "$scratch/onnxruntime.whl"
+printf '%s  %s\n' fb56575d7794bf0781156955610c9e651c9504c64d42ec880784b6106244882d "$scratch/onnxruntime.whl" | sha256sum -c -
+unzip -p "$scratch/onnxruntime.whl" onnxruntime/LICENSE > "$licenses/onnxruntime.txt"
+unzip -p "$scratch/onnxruntime.whl" onnxruntime/ThirdPartyNotices.txt > "$licenses/onnxruntime-notices.txt"
 
 fetch https://www.apache.org/licenses/LICENSE-2.0.txt "$licenses/apache-2.0.txt"
 fetch https://creativecommons.org/licenses/by-sa/4.0/legalcode.txt "$licenses/cc-by-sa-4.0.txt"
@@ -86,15 +70,20 @@ fetch https://raw.githubusercontent.com/Leaflet/Leaflet/v1.9.4/LICENSE "$license
 fetch https://opendatacommons.org/licenses/odbl/1-0/index.txt "$licenses/odbl-1.0.txt" ||
     fetch https://raw.githubusercontent.com/spdx/license-list-data/main/text/ODbL-1.0.txt "$licenses/odbl-1.0.txt"
 
-python3 - "$source" "$licenses/native-notices.txt" <<'PY'
+python3 - "$source" "$licenses/native-notices.txt" "$ANDROID_NDK" <<'PY'
 import pathlib
 import re
 import sys
 
-source, output = map(pathlib.Path, sys.argv[1:])
+source, output, ndk = map(pathlib.Path, sys.argv[1:])
 builds = sorted(source.glob("build-android-*-static"))
 seen = set()
 with output.open("w") as target:
+    for notice in sorted(ndk.glob("NOTICE*")):
+        if notice.is_file():
+            target.write(f"\n===== Android NDK {notice.name} =====\n\n")
+            target.write(notice.read_text(errors="replace"))
+            target.write("\n")
     for build in builds:
         deps = build / "_deps"
         for project in sorted(deps.glob("*-src")):
