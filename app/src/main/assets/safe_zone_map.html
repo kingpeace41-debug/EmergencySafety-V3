@@ -27,7 +27,7 @@ if (typeof L === 'undefined') {
     const map = L.map('map', { minZoom: 2 }).setView([39, 35], 6);
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom: 19,
-        attribution: '© OpenStreetMap contributors'
+        attribution: '<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>'
     }).addTo(map);
 
     let circle = null;

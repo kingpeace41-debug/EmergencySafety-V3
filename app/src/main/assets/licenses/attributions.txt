@@ -1,0 +1,11 @@
+Seda v0.1 — atasoglu
+Akustik model (encoder, decoder, joiner ve tokens.txt) · Apache License 2.0.
+RNN dil modeli (rnnlm.int8.onnx) · CC BY-SA 4.0. Türkçe Vikipedi metinleriyle eğitilmiştir. Dağıtılan model dosyasının içeriği değiştirilmemiştir.
+
+Model kartı, Mozilla Common Voice ve ISSAI Türkçe Konuşma Derlemi kaynaklarını ve ISSAI araştırmasının künyesini içerir. Seda geliştiricilerine, kaynak veri kümelerinin ekiplerine ve Türkçe Vikipedi katkıcılarına teşekkür ederiz.
+
+sherpa-onnx 1.13.3 · Apache License 2.0. EmergencySafety’nin Android derlemesinde metinden sese, konuşmacı ayrıştırma ve yerel WebSocket bileşenleri kapalıdır.
+ONNX Runtime 1.24.3 · MIT. Üçüncü taraf bildirimleri ayrı belgede yer alır.
+
+Harita verileri © OpenStreetMap contributors · ODbL 1.0.
+Harita arayüzü Leaflet 1.9.4 · BSD 2-Clause.

@@ -171,12 +171,14 @@ class SafeZonesActivity : AppCompatActivity() {
         val map = WebView(this).apply {
             setBackgroundColor(Color.rgb(35, 20, 23))
             settings.javaScriptEnabled = true
+            settings.userAgentString += " EmergencySafety (+https://emergency-safety.com/)"
             settings.allowFileAccess = false
             settings.allowContentAccess = false
             settings.domStorageEnabled = false
             settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             webViewClient = object : WebViewClient() {
-                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean = true
+                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
+                    handleMapAttribution(this@SafeZonesActivity, request)
 
                 override fun onPageFinished(view: WebView, url: String) {
                     val firstZone = SafeZone.load(this@SafeZonesActivity).firstOrNull()

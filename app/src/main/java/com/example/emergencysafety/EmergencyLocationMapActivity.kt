@@ -8,6 +8,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.webkit.WebView
+import android.webkit.WebResourceRequest
 import android.webkit.WebViewClient
 import android.webkit.WebChromeClient
 import android.webkit.ConsoleMessage
@@ -266,6 +267,7 @@ class EmergencyLocationMapActivity : AppCompatActivity() {
         layout.addView(liveActions)
         map = WebView(this).apply {
             settings.javaScriptEnabled = true
+            settings.userAgentString += " EmergencySafety (+https://emergency-safety.com/)"
             settings.domStorageEnabled = false
             webChromeClient = object : WebChromeClient() {
                 override fun onConsoleMessage(message: ConsoleMessage?): Boolean {
@@ -276,6 +278,9 @@ class EmergencyLocationMapActivity : AppCompatActivity() {
                 }
             }
             webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
+                    handleMapAttribution(this@EmergencyLocationMapActivity, request)
+
                 override fun onPageFinished(view: WebView?, url: String?) {
                     ready = true
                     (tag as? String)?.let {
@@ -313,7 +318,7 @@ class EmergencyLocationMapActivity : AppCompatActivity() {
         <script>
         var map=L.map('map').setView([39,35],5),marker=null;
         L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-          {maxZoom:19,attribution:'&copy; OpenStreetMap contributors'}).addTo(map);
+          {maxZoom:19,attribution:'<a href="https://www.openstreetmap.org/copyright">&copy; OpenStreetMap contributors</a>'}).addTo(map);
         window.esUpdate=function(lat,lon){
           if(!marker){marker=L.marker([lat,lon]).addTo(map);map.setView([lat,lon],16)}
           else {marker.setLatLng([lat,lon]);map.panTo([lat,lon])}

@@ -3,6 +3,7 @@ plugins {
     id 'com.android.application'
     id 'org.jetbrains.kotlin.android'
     id 'com.google.gms.google-services'
+    id 'com.google.android.gms.oss-licenses-plugin'
 }
 
 android {
@@ -58,6 +59,7 @@ android {
 }
 
 dependencies {
+    implementation 'com.google.android.gms:play-services-oss-licenses:17.5.3'
     implementation fileTree(dir: "libs", include: ["sherpa-onnx-seda.aar"])
     implementation 'androidx.work:work-runtime-ktx:2.9.1'
     implementation 'androidx.core:core-ktx:1.12.0'

@@ -15,6 +15,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import com.google.android.gms.oss.licenses.OssLicensesMenuActivity
 
 class BlueInfoActivity : AppCompatActivity() {
 
@@ -33,7 +34,7 @@ class BlueInfoActivity : AppCompatActivity() {
         "GİZLİLİK BİLGİLENDİRMESİ — TASLAK\n\nEmergencySafety, işlevleri için gerekli verileri mümkün olduğunca sınırlı tutmayı hedefler. E-posta ile hesap doğrulaması yapılır. Mesajlaşma hizmetinin çalışması için sunucuda hesap, bağlantı, mesaj ve teslim/okunma durumlarına ilişkin kayıtlar bulunabilir. Bildirimler için cihaz bildirim belirteçleri işlenebilir.\n\nKonum, mikrofon ve kamera özellikleri ilgili cihaz izinlerine ve kullanıcının başlattığı güvenlik işlevlerine bağlıdır. Sesle başlatılan acil durumda, önceden açık rıza verdiyseniz ses kaydı ve kamera izni varsa fotoğraflar seçtiğiniz acil durum kişilerine gönderilmeye çalışılır. Rızanızı kırmızı menüden geri alabilirsiniz. Firebase bildirimleri ve e-posta gönderimi gibi üçüncü taraf altyapılar kullanılmaktadır. Bu nedenle hiçbir verinin üçüncü taraf hizmetlerce işlenmediği söylenemez.\n\nMesajların uçtan uca şifrelendiği şu aşamada garanti edilmemektedir. Veri saklama süreleri, silme yöntemleri ve hizmet sağlayıcıların ayrıntıları doğrulanarak yayın öncesinde tamamlanacak resmi gizlilik politikası ayrıca yayımlanacaktır. Bu metin nihai KVKK aydınlatma metni değildir.",
         "EmergencySafety, resmi acil çağrı, ambulans, sağlık veya kolluk hizmeti değildir. Yardım istemeyi kolaylaştıran tamamlayıcı bir güvenlik aracıdır.\n\nİnternet kesintisi, pil durumu, cihaz ve işletim sistemi kısıtlamaları, eksik izinler veya üçüncü taraf hizmet arızaları nedeniyle sesli komutlar algılanamayabilir; mesajlar, bildirimler ve konum bilgileri gecikebilir ya da ulaşmayabilir.\n\nUygulama, her koşulda kesintisiz çalışmayı veya yardımın mutlaka ulaşmasını garanti etmez. Acil tehlikede uygun olduğunda 112'yi arayın.\n\nUygulamayı başkalarının mahremiyetini ihlal etmek veya hukuka aykırı kayıt yapmak için kullanmayın. Bu açıklama kanunen sınırlandırılamayan hakları ortadan kaldırmaz. Yayın öncesi hukuki inceleme yapılacaktır.",
         "Bir fikir, bir cep telefonu ve yapay zekâ…\n\nEmergencySafety, tehlike anında telefonuna ulaşamayan bir insanın nasıl yardım isteyebileceği sorusuyla başlayan bir fikirden doğdu.\n\nGeliştiricisi, 44 yaşında ve yazılım geliştirme bilgisi olmadan, yalnızca bir cep telefonu ve ChatGPT yardımıyla bu fikri gerçek bir Android uygulamasına dönüştürmeye başladı.\n\nDenemeler, hatalar, tekrar yapılan derlemeler ve iki telefonla gerçekleştirilen testler bu yolculuğun parçası oldu. Hedef, günlük bir sohbet uygulaması değil; ihtiyaç anında insanlara yardımcı olabilecek, şeffaf ve güvenlik odaklı bir araç geliştirmek.\n\nNot: Hâlâ kodlama bilmiyorum.",
-        "EmergencySafety, Seda, sherpa-onnx, AndroidX, Google/Firebase, Trixnity, Vodozemac ve Ktor gibi yazılım bileşenlerinden yararlanır.\n\nHer bileşenin telif hakkı bildirimi ve lisans koşulları ayrı ayrı doğrulanacaktır. Bu ekran şu an bilgilendirme amaçlıdır; zorunlu üçüncü taraf lisans metinlerinin yerine geçmez. Yayın sürümünden önce eksiksiz lisans ve atıf listesi eklenecektir.",
+        "",
         "EmergencySafety\n\nGüvenlik odaklı acil durum hazırlığı, yardım çağrısı ve iletişim uygulaması.\n\nKırmızı: Acil durum protokolleri\nSarı: Acil durum iletişimi\nMavi: Yakındaki hizmetler ve bilgi merkezi\n\nBu bölümdeki politika ve hukuki metinler yayın öncesi taslak niteliğindedir. Uygulamanın gerçek teknik işleyişi ve mevzuat gereklilikleri doğrulanarak güncellenecektir."
     )
 
@@ -98,7 +99,10 @@ class BlueInfoActivity : AppCompatActivity() {
                 isClickable = true
                 isFocusable = true
                 contentDescription = heading
-                setOnClickListener { showInfoDetail(heading, descriptions.getOrNull(index - 1)) }
+                setOnClickListener {
+                    if (heading == "Açık Kaynak Lisansları") showOpenSourceLicenses()
+                    else showInfoDetail(heading, descriptions.getOrNull(index - 1))
+                }
             }
             content.addView(row, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -119,7 +123,67 @@ class BlueInfoActivity : AppCompatActivity() {
         )
     }
 
-    private fun showInfoDetail(heading: String, body: String?) {
+    private fun showOpenSourceLicenses() {
+        val dialog = Dialog(this)
+        val scroll = ScrollView(this)
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(20), dp(20), dp(20))
+            background = panelBackground()
+        }
+        scroll.addView(content)
+        content.addView(text("Açık Kaynak Lisansları", 20f, true))
+        val summary = assets.open("licenses/attributions.txt").bufferedReader().use { it.readText() }
+        content.addView(text(summary.trim(), 15f).apply {
+            setPadding(0, dp(14), 0, dp(14))
+            setLineSpacing(dp(4).toFloat(), 1f)
+        })
+
+        val documents = listOf(
+            "Seda model kartı ve kaynak atıfları" to "seda/model-card.md",
+            "Apache License 2.0" to "licenses/apache-2.0.txt",
+            "Creative Commons BY-SA 4.0" to "licenses/cc-by-sa-4.0.txt",
+            "sherpa-onnx lisansı" to "licenses/sherpa-onnx.txt",
+            "ONNX Runtime lisansı" to "licenses/onnxruntime.txt",
+            "ONNX Runtime üçüncü taraf bildirimleri" to "licenses/onnxruntime-notices.txt",
+            "Diğer yerel kütüphanelerin bildirimleri" to "licenses/native-notices.txt",
+            "Leaflet 1.9.4 lisansı" to "licenses/leaflet.txt",
+            "OpenStreetMap veri lisansı" to "licenses/odbl-1.0.txt"
+        )
+        for ((label, asset) in documents) {
+            content.addView(licenseLink(label) {
+                val license = assets.open(asset).bufferedReader().use { it.readText() }
+                showInfoDetail(label, license, "‹ Açık Kaynak Lisanslarına dön")
+            })
+        }
+        content.addView(licenseLink("Android kütüphaneleri ve üçüncü taraf lisansları") {
+            OssLicensesMenuActivity.setActivityTitle("Android kütüphanelerinin lisansları")
+            startActivity(Intent(this, OssLicensesMenuActivity::class.java))
+        })
+        content.addView(licenseLink("Seda modelinin kaynak sayfası") {
+            openAttributionLink(this, Uri.parse("https://huggingface.co/atasoglu/seda-v0.1"))
+        })
+        content.addView(licenseLink("OpenStreetMap telif ve lisans sayfası") {
+            openAttributionLink(this, openStreetMapCopyright)
+        })
+        content.addView(licenseLink("‹ Bilgi merkezine dön") { dialog.dismiss() })
+        dialog.setContentView(scroll)
+        dialog.show()
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        dialog.window?.setLayout(
+            (resources.displayMetrics.widthPixels * 0.94f).toInt(),
+            (resources.displayMetrics.heightPixels * 0.82f).toInt()
+        )
+    }
+
+    private fun licenseLink(label: String, action: () -> Unit): TextView =
+        text(label, 15f, true).apply {
+            setPadding(dp(6), dp(15), dp(6), dp(15))
+            isFocusable = true
+            setOnClickListener { action() }
+        }
+
+    private fun showInfoDetail(heading: String, body: String?, backLabel: String = "‹ Bilgi merkezine dön") {
         val dialog = Dialog(this)
         val scroll = ScrollView(this)
         val content = LinearLayout(this).apply {
@@ -155,7 +219,7 @@ class BlueInfoActivity : AppCompatActivity() {
                 })
             }
         }
-        content.addView(text("‹ Bilgi merkezine dön", 14f, true).apply {
+        content.addView(text(backLabel, 14f, true).apply {
             setPadding(dp(5), dp(12), dp(5), dp(12))
             setOnClickListener { dialog.dismiss() }
         })
