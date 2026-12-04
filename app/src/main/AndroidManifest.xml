@@ -141,6 +141,11 @@
             android:exported="false"
             android:foregroundServiceType="location" />
 
+        <service
+            android:name=".IncomingRingService"
+            android:exported="false"
+            android:foregroundServiceType="shortService" />
+
         <!-- Firebase Cloud Messaging -->
         <service
             android:name=".FcmMessagingService"

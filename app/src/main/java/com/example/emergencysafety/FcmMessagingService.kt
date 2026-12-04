@@ -97,7 +97,9 @@ class FcmMessagingService : FirebaseMessagingService() {
                         val remaining = deadline - System.currentTimeMillis()
                         if (remaining in 1..(CallAlerts.RING_WINDOW_MS + 5_000L)) {
                             CallAlerts.show(applicationContext, connection, callId, callKind,
-                                remaining.coerceAtMost(CallAlerts.RING_WINDOW_MS))
+                                remaining.coerceAtMost(CallAlerts.RING_WINDOW_MS),
+                                canStartService = message.priority == RemoteMessage.PRIORITY_HIGH ||
+                                    Build.VERSION.SDK_INT < 31)
                         }
                     }
                 }

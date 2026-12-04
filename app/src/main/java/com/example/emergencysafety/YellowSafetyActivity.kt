@@ -651,6 +651,7 @@ class YellowSafetyActivity : AppCompatActivity() {
             return
         }
 
+        CallAlerts.quietNotificationAction(this, intent)
         historyDatabase = ESBotDatabase(this)
         setContentView(R.layout.activity_yellow_safety)
 
@@ -735,6 +736,7 @@ class YellowSafetyActivity : AppCompatActivity() {
     override fun onNewIntent(newIntent: Intent) {
         super.onNewIntent(newIntent)
         setIntent(newIntent)
+        CallAlerts.quietNotificationAction(this, newIntent)
         if (openRequestsFromNotification(newIntent)) return
         val target = newIntent.getStringExtra("connectionId")?.trim().orEmpty()
         if (target.isEmpty()) {
@@ -2077,7 +2079,7 @@ class YellowSafetyActivity : AppCompatActivity() {
         emergencyHistoryJob = null
         shownEmergencyIds.clear()
         locationDialog?.dismiss()
-        calls.end()
+        calls.onChatClosed()
         microphoneTarget = null
         voiceNote.close()
         locationRequested = false

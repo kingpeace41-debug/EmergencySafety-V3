@@ -19,7 +19,7 @@ internal object CallAlerts {
     private const val CHANNEL_ID = "es_ringing_calls_v1"
     internal const val OPEN_SYSTEM_CALL = "com.example.emergencysafety.OPEN_INCOMING_CALL"
 
-    private var inAppCall: String? = null
+    private var quietedCall: String? = null
     fun name(context: Context, connection: String): String {
         val email = context.getSharedPreferences("EmergencySafetyConnectionEmails", 0).getString(connection, null)
         return email?.let { ContactNames.getDisplayName(context, it) } ?: "EmergencySafety kişisi"
@@ -35,37 +35,72 @@ internal object CallAlerts {
         manager(context).createNotificationChannel(config)
     }
 
-    private fun cancelNotifications(context: Context, id: String) {
+    internal fun cancelNotifications(context: Context, id: String) {
         manager(context).cancel(id, 1)
-        // Firebase sends tagged fallback notifications with ID 0.
         manager(context).cancel("es-call-$id", 0)
     }
-    @Synchronized fun claimInApp(context: Context, id: String): Boolean {
-        if (context.getSharedPreferences("handled_calls", 0).contains(id)) return false
-        inAppCall = id
-        cancelNotifications(context, id)
-        return true
-    }
 
-    @Synchronized fun releaseInApp(id: String) {
-        if (inAppCall == id) inAppCall = null
+    internal fun isClosed(context: Context, id: String) =
+        context.getSharedPreferences("handled_calls", 0).contains(id)
+
+    @Synchronized fun isQuieted(id: String) = quietedCall == id
+
+    @Synchronized fun quiet(context: Context, id: String) {
+        quietedCall = id
+        IncomingRingService.stop(context, id)
+        cancelNotifications(context, id)
     }
 
     @Synchronized fun silence(context: Context, id: String) {
-        releaseInApp(id)
         context.getSharedPreferences("handled_calls", 0).edit().putBoolean(id, true).apply()
-        cancelNotifications(context, id)
+        quiet(context, id)
     }
-    @Synchronized fun show(context: Context, connection: String, id: String, kind: String, remaining: Long, avatar: Bitmap? = null): Boolean {
-        val incoming = kind == "invite" || kind == "videoInvite"
-        val prefs = context.getSharedPreferences("handled_calls", 0)
-        if (incoming && (remaining <= 0 || prefs.contains(id) || inAppCall == id)) return false
-        if (!incoming) {
+
+    fun quietNotificationAction(context: Context, intent: Intent) {
+        if (intent.getStringExtra("callAction") !in setOf("answer", "decline")) return
+        intent.getStringExtra("callId")?.let { quiet(context, it) }
+    }
+
+    @Synchronized fun show(context: Context, connection: String, id: String, kind: String,
+        remaining: Long, avatar: Bitmap? = null, canStartService: Boolean = true): Boolean {
+        if (kind != "invite" && kind != "videoInvite") {
             silence(context, id)
             return false
         }
-        val video = kind.startsWith("video")
+        if (remaining <= 0 || isClosed(context, id) || isQuieted(id)) return false
         ensureChannel(context)
+        val manager = manager(context)
+        if (!manager.areNotificationsEnabled() ||
+            Build.VERSION.SDK_INT >= 26 && manager.getNotificationChannel(CHANNEL_ID)?.importance == NotificationManager.IMPORTANCE_NONE
+        ) return false
+        if (IncomingRingService.isRinging(id)) return false
+        if (canStartService && avatar == null && manager.currentInterruptionFilter == NotificationManager.INTERRUPTION_FILTER_ALL &&
+            IncomingRingService.start(context, connection, id, kind, remaining)
+        ) return false
+
+        val built = notification(context, connection, id, kind, remaining, avatar)
+        built.flags = built.flags or Notification.FLAG_INSISTENT
+        return try {
+            manager.notify(id, 1, built)
+            true
+        } catch (_: SecurityException) {
+            false
+        }
+    }
+
+    internal fun systemChannel(context: Context): NotificationChannel? =
+        if (Build.VERSION.SDK_INT >= 26) manager(context).getNotificationChannel(CHANNEL_ID) else null
+
+    internal fun notification(context: Context, connection: String, id: String, kind: String,
+        remaining: Long, avatar: Bitmap? = null, service: Boolean = false): Notification {
+        val video = kind == "videoInvite"
+        val channel = if (service) "es_active_incoming_call_v1" else CHANNEL_ID
+        if (service && Build.VERSION.SDK_INT >= 26) {
+            val config = NotificationChannel(channel, "Çalan arama", NotificationManager.IMPORTANCE_HIGH)
+            config.setSound(null, null)
+            config.enableVibration(false)
+            manager(context).createNotificationChannel(config)
+        }
         val tone = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
         val intent = Intent(context, YellowSafetyActivity::class.java)
             .putExtra("connectionId", connection).putExtra("matrixNotification", true)
@@ -77,7 +112,7 @@ internal object CallAlerts {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val pending = action("open")
         val type = if (video) "görüntülü arama" else "sesli arama"
-        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+        val notification = NotificationCompat.Builder(context, channel)
             .setContentTitle(name(context, connection)).setSmallIcon(R.drawable.ic_notification_wolf)
             .setContentText("Gelen $type · Yanıtlamak için dokun")
             .setPriority(NotificationCompat.PRIORITY_HIGH).setCategory(NotificationCompat.CATEGORY_CALL)
@@ -93,13 +128,7 @@ internal object CallAlerts {
             .setOngoing(true).setAutoCancel(false)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setSound(tone).setTimeoutAfter(remaining)
-        val built = notification.build()
-        built.flags = built.flags or Notification.FLAG_INSISTENT
-        return try {
-            manager(context).notify(id, 1, built)
-            true
-        } catch (_: SecurityException) {
-            false
-        }
+        if (service) notification.setSilent(true)
+        return notification.build()
     }
 }
