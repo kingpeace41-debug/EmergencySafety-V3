@@ -40,8 +40,27 @@ jobs:
             -o app/src/main/assets/seda/sherpa-onnx-LICENSE.txt
           curl -fL --retry 3 "$base/README.md" -o app/src/main/assets/seda/model-card.md
 
+      - name: Restore prepared speech library and licenses
+        id: speech-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            app/libs/sherpa-onnx-seda.aar
+            app/src/main/assets/licenses
+          key: ${{ runner.os }}-speech-asr-${{ hashFiles('scripts/prepare-android-licenses.sh', 'app/src/main/assets/licenses/attributions.txt') }}
+
       - name: Prepare native speech library and license documents
+        if: steps.speech-cache.outputs.cache-hit != 'true'
         run: bash scripts/prepare-android-licenses.sh
+
+      - name: Cache prepared speech library and licenses
+        if: steps.speech-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            app/libs/sherpa-onnx-seda.aar
+            app/src/main/assets/licenses
+          key: ${{ steps.speech-cache.outputs.cache-primary-key }}
 
       - name: Prepare stable APK signing
         env:
