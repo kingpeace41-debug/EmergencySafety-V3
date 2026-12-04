@@ -45,10 +45,10 @@ class ShareToEsActivity : AppCompatActivity() {
                         .setTitle("${names[index]} kişisine gönder?")
                         .setNegativeButton("Vazgeç") { _, _ -> finish() }
                         .setPositiveButton("Gönder") { _, _ -> send(contacts[index].id, session, uri, text) }
-                        .setOnCancelListener { finish() }.show()
+                        .setOnCancelListener { finish() }.showMenuDialog()
                 }
                 .setNegativeButton("Vazgeç") { _, _ -> finish() }
-                .setOnCancelListener { finish() }.show()
+                .setOnCancelListener { finish() }.showMenuDialog()
         }
     }
 

@@ -92,7 +92,7 @@ class PermissionGateActivity : AppCompatActivity() {
             .setNegativeButton("UYGULAMADAN ÇIK") { _, _ ->
                 finish()
             }
-            .show()
+            .showMenuDialog()
     }
 
     private fun openAccountScreen() {

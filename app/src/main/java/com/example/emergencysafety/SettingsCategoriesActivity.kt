@@ -12,7 +12,6 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
-import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -23,7 +22,6 @@ import kotlinx.coroutines.launch
 class SettingsCategoriesActivity : AppCompatActivity() {
 
     private val backgroundColor = Color.rgb(24, 5, 8)
-    private val panelColor = Color.rgb(43, 10, 15)
     private val redColor = Color.rgb(190, 32, 43)
     private val whiteColor = Color.WHITE
     private val mutedColor = Color.rgb(225, 194, 198)
@@ -83,22 +81,6 @@ class SettingsCategoriesActivity : AppCompatActivity() {
             cornerRadius = dp(14).toFloat()
             setColor(color)
             setStroke(dp(1), strokeColor)
-        }
-    }
-
-    private fun createButton(
-        title: String,
-        background: Int
-    ): Button {
-        return Button(this).apply {
-            text = title
-            textSize = 14f
-            isAllCaps = false
-            setTextColor(whiteColor)
-            setTypeface(null, Typeface.BOLD)
-            this.background = roundedBackground(background)
-            minHeight = dp(48)
-            minimumHeight = dp(48)
         }
     }
 
@@ -169,10 +151,7 @@ class SettingsCategoriesActivity : AppCompatActivity() {
             setPadding(0, dp(12), 0, 0)
         }
 
-        val positiveButton = createButton(
-            positiveText,
-            redColor
-        )
+        val positiveButton = MenuButton(this).apply { text = positiveText }
 
         buttonContainer.addView(
             positiveButton,
@@ -183,10 +162,7 @@ class SettingsCategoriesActivity : AppCompatActivity() {
         )
 
         if (negativeText != null) {
-            val negativeButton = createButton(
-                negativeText,
-                panelColor
-            )
+            val negativeButton = MenuButton(this).apply { text = negativeText }
 
             val negativeParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,

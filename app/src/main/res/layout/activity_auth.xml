@@ -96,29 +96,22 @@
             android:textColor="#FFFFFF"
             android:textColorHint="#8191A8" />
 
-        <Button
+        <com.example.emergencysafety.MenuButton
             android:id="@+id/btnAuthLogin"
             android:layout_width="match_parent"
-            android:layout_height="46dp"
+            android:layout_height="48dp"
             android:layout_marginTop="10dp"
-            android:backgroundTint="#C6283D"
-            android:text="KOD GÖNDER"
-            android:textColor="#FFFFFF"
-            android:textStyle="bold" />
+            android:text="KOD GÖNDER" />
 
     </LinearLayout>
 
     <!-- GOOGLE ILE DEVAM ET: Islev sonraki adimda baglanacak -->
-    <Button
+    <com.example.emergencysafety.MenuButton
         android:id="@+id/btnAuthGoogle"
         android:layout_width="match_parent"
-        android:layout_height="46dp"
+        android:layout_height="48dp"
         android:layout_marginTop="8dp"
-        android:backgroundTint="#345F86"
-        android:text="GOOGLE İLE DEVAM ET"
-        android:textAllCaps="false"
-        android:textColor="#FFFFFF"
-        android:textStyle="bold" />
+        android:text="GOOGLE İLE DEVAM ET" />
 
 
 

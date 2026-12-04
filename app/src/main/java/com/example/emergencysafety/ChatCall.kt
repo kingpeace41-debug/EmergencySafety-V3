@@ -131,7 +131,7 @@ internal class ChatCall(private val activity: AppCompatActivity, private val sco
             builder.setPositiveButton("Yanıtla") { _, _ -> permission() }
             builder.setIcon(R.drawable.ic_app_logo)
         }
-        dialog = builder.show()
+        dialog = builder.showMenuDialog()
         if (incoming) {
             val shown = dialog
             val connection = target?.first
@@ -256,7 +256,7 @@ internal class ChatCall(private val activity: AppCompatActivity, private val sco
                     .setNeutralButton("Bluetooth", null)
                     .setPositiveButton(muteLabel(), null)
                     .setNegativeButton("Aramayı bitir") { _, _ -> end() }
-                    .setOnCancelListener { end() }.show()
+                    .setOnCancelListener { end() }.showMenuDialog()
                 bindAudioButtons()
                 dialog?.setCanceledOnTouchOutside(false)
                 dialog?.window?.let { window ->

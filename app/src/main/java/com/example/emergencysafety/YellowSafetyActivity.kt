@@ -211,7 +211,7 @@ class YellowSafetyActivity : AppCompatActivity() {
                         locationDialog = null
                         panel.removeView(map)
                         map.destroy()
-                    }.show()
+                    }.showMenuDialog()
             }
         }
         return true
@@ -1015,19 +1015,11 @@ class YellowSafetyActivity : AppCompatActivity() {
             }
         }
 
-        val positiveButton = createDialogButton(
-            positiveText,
-            gold,
-            gold
-        )
+        val positiveButton = MenuButton(this).apply { text = positiveText }
 
         positiveButton.setTextColor(darkBackground)
 
-        val negativeButton = createDialogButton(
-            negativeText,
-            darkBackground,
-            gold
-        )
+        val negativeButton = MenuButton(this).apply { text = negativeText }
 
         buttonRow.addView(
             positiveButton,
@@ -1065,28 +1057,6 @@ class YellowSafetyActivity : AppCompatActivity() {
                 (resources.displayMetrics.widthPixels * 0.90f).toInt(),
                 ViewGroup.LayoutParams.WRAP_CONTENT
             )
-        }
-    }
-
-    private fun createDialogButton(
-        text: String,
-        backgroundColor: Int,
-        strokeColor: Int
-    ): TextView {
-        return TextView(this).apply {
-            this.text = text
-            textSize = 12f
-            setTypeface(null, Typeface.BOLD)
-            setTextColor(Color.WHITE)
-            gravity = Gravity.CENTER
-            isClickable = true
-            isFocusable = true
-            background = GradientDrawable().apply {
-                setColor(backgroundColor)
-                cornerRadius = dp(9).toFloat()
-                setStroke(dp(1), strokeColor)
-            }
-            setPadding(dp(7), dp(10), dp(7), dp(10))
         }
     }
 
@@ -2306,10 +2276,8 @@ class YellowSafetyActivity : AppCompatActivity() {
                     updateMatrixStatus(statusView, matrixOutgoingReceipts[event.eventId])
                     box.addView(statusView)
                 }
-                if (!it.successful) box.addView(android.widget.Button(this).apply {
+                if (!it.successful) box.addView(MenuButton(this).apply {
                     text = "Geri ara"
-                    setTextColor(gold)
-                    background = roundedBackground(panelBackground, gold, 16)
                     setOnClickListener { if (matrixChatReady) calls.dial(video) }
                 })
                 privateMessagesColumn?.let { column ->
@@ -2607,7 +2575,7 @@ class YellowSafetyActivity : AppCompatActivity() {
                             .setView(view).setPositiveButton("Kapat", null)
                             .setNeutralButton("Paylaş") { _, _ ->
                                 if (session == SecureSessionStore.getSessionId(this@YellowSafetyActivity)) sharePhoto(bytes)
-                            }.show()
+                            }.showMenuDialog()
                     }
                 } catch (error: CancellationException) { throw error }
                 catch (_: Exception) {
@@ -3213,14 +3181,14 @@ class YellowSafetyActivity : AppCompatActivity() {
         val popup = PopupMenu(this, anchor)
 
         if (botPreferences.getBoolean("quick_help_seen", false)) {
-            popup.menu.add("Hızlı yardımı tekrar göster")
+            popup.menu.add("HIZLI YARDIMI TEKRAR GÖSTER")
                 .setOnMenuItemClickListener {
                     showQuickHelpAgain()
                     true
                 }
         }
 
-        popup.menu.add("Sohbeti temizle")
+        popup.menu.add("SOHBETİ TEMİZLE")
             .setOnMenuItemClickListener {
                 confirmClearChat()
                 true
@@ -3529,20 +3497,8 @@ class YellowSafetyActivity : AppCompatActivity() {
         label: String,
         destination: Class<out Activity>
     ) {
-        val button = TextView(this).apply {
-            text = "›  $label"
-            textSize = 12f
-            setTypeface(null, Typeface.BOLD)
-            setTextColor(Color.WHITE)
-            setPadding(dp(13), dp(11), dp(13), dp(11))
-            background = roundedBackground(
-                Color.rgb(38, 59, 80),
-                Color.rgb(82, 116, 159),
-                12
-            )
-            isClickable = true
-            isFocusable = true
-
+        val button = MenuButton(this).apply {
+            text = label
             setOnClickListener {
                 try {
                     startActivity(

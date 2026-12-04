@@ -438,7 +438,7 @@ class MainActivity : AppCompatActivity() {
                     )
                 }
             }
-            .show()
+            .showMenuDialog()
     }
 
     // Ilk ana ekran girisinde konum anahtari kapaliysa bir kez bilgilendir.
@@ -491,29 +491,17 @@ class MainActivity : AppCompatActivity() {
         }
         panel.addView(explanation)
         val dialog = Dialog(this)
-        val openSettings = TextView(this).apply {
+        val openSettings = MenuButton(this).apply {
             text = "KONUMU AÇ"
-            setTextColor(Color.WHITE)
-            setTypeface(null, Typeface.BOLD)
-            textSize = 16f
-            gravity = Gravity.CENTER
-            setPadding(dp(12), dp(12), dp(12), dp(12))
-            background = GradientDrawable().apply {
-                setColor(Color.rgb(31, 115, 92))
-                cornerRadius = dp(10).toFloat()
-            }
             setOnClickListener {
                 dialog.dismiss()
                 startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
             }
         }
         panel.addView(openSettings)
-        val later = TextView(this).apply {
+        val later = MenuButton(this).apply {
             text = "ŞİMDİ DEĞİL"
-            setTextColor(Color.rgb(192, 207, 226))
-            textSize = 14f
-            gravity = Gravity.CENTER
-            setPadding(dp(12), dp(14), dp(12), dp(4))
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }
             setOnClickListener { dialog.dismiss() }
         }
         panel.addView(later)
@@ -796,41 +784,8 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        fun createDialogButton(
-            text: String,
-            backgroundColor: Int,
-            strokeColor: Int
-        ): TextView {
-            return TextView(this).apply {
-                this.text = text
-                textSize = 13f
-                setTypeface(null, Typeface.BOLD)
-                setTextColor(Color.WHITE)
-                gravity = Gravity.CENTER
-                isClickable = true
-                isFocusable = true
-
-                background = GradientDrawable().apply {
-                    setColor(backgroundColor)
-                    cornerRadius = dp(9).toFloat()
-                    setStroke(dp(1), strokeColor)
-                }
-
-                setPadding(dp(8), dp(12), dp(8), dp(12))
-            }
-        }
-
-        val positiveButton = createDialogButton(
-            "ÇIKIŞ YAP",
-            Color.rgb(198, 40, 61),
-            Color.rgb(224, 75, 91)
-        )
-
-        val negativeButton = createDialogButton(
-            "KAPAT",
-            Color.rgb(38, 59, 80),
-            Color.rgb(82, 116, 159)
-        )
+        val positiveButton = MenuButton(this).apply { text = "ÇIKIŞ YAP" }
+        val negativeButton = MenuButton(this).apply { text = "KAPAT" }
 
         buttonRow.addView(
             positiveButton,
@@ -1214,7 +1169,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         val heading = TextView(this).apply {
-            text = "KIRMIZI BUTON\nKULLANIM TALİMATI"
+            text = "ACİL DURUM AYARLARI"
             textSize = 21f
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.rgb(245, 75, 83))
@@ -1234,48 +1189,9 @@ class MainActivity : AppCompatActivity() {
             LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
         ))
 
-        val instructionText = """
-            ACİL DURUM AYARLARI
-
-            Kırmızı buton, uygulamanın acil durum ayarlarına ulaşmanızı sağlar. İlk kullanımdan önce seçenekleri inceleyin.
-
-            1. ACİL DURUM KİŞİLERİ
-
-            Kişi ve mesaj ayarları bölümünden en fazla üç acil durum kişisi seçebilirsiniz. Kişiler yalnızca ES Messenger üzerinden karşılıklı bağlantı onayı verdiğiniz kullanıcılar arasından seçilir. Acil durum mesajlarının gönderilebilmesi için kişilerinizi önceden belirleyin.
-
-            2. ACİL DURUM MESAJI
-
-            Mesaj ayarlarında hazır mesajı inceleyin ve düzenleme seçeneği varsa ihtiyacınıza göre değiştirin. Değişikliklerinizi kaydedin. Mesajın gönderilmesi, uygulamanın sunduğu gönderim yöntemine ve gerekli koşullara bağlıdır.
-
-            3. ACİL DURUM KODU
-
-            Sesli komut ayarlarında tanımlı kodları inceleyin. Kod seçme veya değiştirme seçeneği varsa günlük konuşmalarda az kullanılan bir kelime ve iki haneli sayı tercih edebilirsiniz.
-
-            Örnek: “Leylek 41”.
-
-            Bu yalnızca örnektir. Uygulamanın tanıdığı kodu kullanın ve seçtiğiniz kodu güvenli bir şekilde hatırlayın.
-
-            4. SİREN, FLAŞ VE TİTREŞİM
-
-            Acil durum alarmı etkinleştiğinde uygulamanın siren sesi çalar, flaş yanıp söner ve komutun alındığını bildiren kısa bir titreşim oluşur. Siren çevrenizdekilerin dikkatini çekmeye ve arama-kurtarma çalışmalarında yerinizin fark edilmesine yardımcı olmayı amaçlar.
-
-            5. SESLİ KOMUTLAR
-
-            Sesli komut özelliği için gerekli mikrofon iznini verin. Uygulamada tanımlı komutları önceden öğrenin ve güvenli bir ortamda deneyin. Sürekli dinleme özelliğini ana ekrandaki ilgili kontrolle açıp kapatabilirsiniz.
-
-            6. ALARMI DURDURMA
-
-            Alarmı durdurmak için uygulamada tanımlı durdurma komutunu veya ilgili kontrolü kullanın. Bu sürümde ses kısma tuşunu yaklaşık iki saniye basılı tutmak da sireni durdurmak için kullanılabilir.
-
-            ÖNEMLİ GÜVENLİK UYARISI
-
-            Siren tek başına yetkililere konum veya yardım çağrısı göndermez. Sesle acil durum başlatıldığında seçtiğiniz kişilere mesaj ve canlı konum gönderilir. Sesli Komut Ayarları’nda ses ve fotoğraf için onay verdiysen mesajdan bir dakika sonra 30 saniyelik ses kaydı başlar. Kamera izni varsa ön ve arka kameradan birer fotoğraf alınır. Kayıtlar ve fotoğraflar şifreli sohbetten gönderilir. Protokol bitene kadar işlem beş dakikada bir tekrarlanır.
-
-            Uygulama resmî acil yardım hizmetlerinin yerine geçmez ve yardımın ulaşacağını garanti etmez. Hayati tehlike durumunda Türkiye'de 112 Acil Çağrı Merkezi'ni arayın.
-        """.trimIndent()
 
         val body = TextView(this).apply {
-            text = instructionText
+            text = redMenuIntroduction
             textSize = 15f
             setTextColor(Color.rgb(230, 236, 245))
             setLineSpacing(dp(3).toFloat(), 1.0f)
@@ -1284,7 +1200,7 @@ class MainActivity : AppCompatActivity() {
         content.addView(body)
 
         val dontShowCheckbox = CheckBox(this).apply {
-            text = "Bir daha gösterme"
+            text = "BİR DAHA GÖSTERME"
             textSize = 15f
             setTextColor(Color.WHITE)
             setPadding(0, dp(8), 0, dp(8))
@@ -1292,18 +1208,9 @@ class MainActivity : AppCompatActivity() {
         }
         panel.addView(dontShowCheckbox)
 
-        val closeButton = TextView(this).apply {
-            text = "KAPAT"
-            textSize = 16f
-            setTypeface(null, Typeface.BOLD)
-            setTextColor(Color.WHITE)
-            gravity = Gravity.CENTER
-            isClickable = true
-            setPadding(dp(20), dp(12), dp(20), dp(12))
-            background = GradientDrawable().apply {
-                setColor(Color.rgb(190, 32, 43))
-                cornerRadius = dp(10).toFloat()
-            }
+        val closeButton = MenuButton(this).apply {
+            text = "KIRMIZI MENÜYE GEÇ"
+            applyMenuStyle(MenuButtonColor.RED)
         }
         panel.addView(closeButton, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
@@ -1375,7 +1282,7 @@ class MainActivity : AppCompatActivity() {
                 } else {
                     requestMicrophonePermission()
                 }
-            }.show()
+            }.showMenuDialog(MenuButtonColor.RED)
     }
 
     private fun requestMicrophonePermission() {
@@ -1401,7 +1308,7 @@ class MainActivity : AppCompatActivity() {
                 )
                 startActivity(intent)
             }
-            .show()
+            .showMenuDialog(MenuButtonColor.RED)
     }
 
     private fun activateVoiceService() {
@@ -1417,7 +1324,7 @@ class MainActivity : AppCompatActivity() {
                 .setMessage("Telefonun Son Uygulamalar ekranında Tümünü Kapat işlemi veya Zorla Durdur, sesli dinlemeyi sona erdirebilir. Kalıcı dinleme bildirimi kaybolursa Emergency Safety’yi yeniden açıp dinlemeyi kontrol et.")
                 .setPositiveButton("Anladım") { _, _ ->
                     settings.edit().putBoolean("task_clear_guidance_seen", true).apply()
-                }.show()
+                }.showMenuDialog(MenuButtonColor.RED)
         }
     }
 

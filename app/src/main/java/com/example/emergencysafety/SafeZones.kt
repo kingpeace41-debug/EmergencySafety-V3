@@ -13,7 +13,6 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -103,7 +102,7 @@ class SafeZonesActivity : AppCompatActivity() {
                     .setPositiveButton("Kaldır") { _, _ ->
                         SafeZone.save(this, zones.filterIndexed { i, _ -> i != index })
                         render()
-                    }.show()
+                    }.showMenuDialog()
             }
         }
         if (zones.size < SafeZone.MAX) {
@@ -114,12 +113,8 @@ class SafeZonesActivity : AppCompatActivity() {
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density + 0.5f).toInt()
 
-    private fun redButton(label: String, action: () -> Unit) = Button(this).apply {
+    private fun redButton(label: String, action: () -> Unit) = MenuButton(this).apply {
         text = label
-        isAllCaps = false
-        minHeight = dp(48)
-        setTextColor(Color.WHITE)
-        setBackgroundResource(R.drawable.red_action_button)
         setOnClickListener { action() }
     }
 
@@ -152,7 +147,7 @@ class SafeZonesActivity : AppCompatActivity() {
             .setView(input)
             .setNegativeButton("Vazgeç", null)
             .setPositiveButton("Kaydet", null)
-            .show()
+            .showMenuDialog()
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             val name = input.text.toString().trim()
             if (name.isEmpty()) {
@@ -228,6 +223,7 @@ class SafeZonesActivity : AppCompatActivity() {
             map.destroy()
         }
         dialog.show()
+        dialog.applyMenuDialogButtons()
         val html = assets.open("safe_zone_map.html").bufferedReader().use { it.readText() }
         map.loadDataWithBaseURL("https://emergency-safety.com/", html, "text/html", "UTF-8", null)
     }

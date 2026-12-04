@@ -77,26 +77,20 @@
         android:textSize="23sp"
         android:letterSpacing="0.18" />
 
-    <Button
+    <com.example.emergencysafety.MenuButton
         android:id="@+id/btnAuthVerifyCode"
         android:layout_width="match_parent"
         android:layout_height="50dp"
         android:layout_marginTop="18dp"
-        android:backgroundTint="#C6283D"
-        android:text="DOĞRULA VE DEVAM ET"
-        android:textColor="#FFFFFF"
-        android:textStyle="bold" />
+        android:text="DOĞRULA VE DEVAM ET" />
 
-    <TextView
+    <com.example.emergencysafety.MenuButton
         android:id="@+id/btnAuthResendCode"
         android:layout_width="match_parent"
         android:layout_height="44dp"
         android:layout_marginTop="5dp"
         android:gravity="center"
-        android:text="KODU TEKRAR GÖNDER"
-        android:textColor="#75B5FF"
-        android:textSize="13sp"
-        android:textStyle="bold" />
+        android:text="KODU TEKRAR GÖNDER" />
 
     <View
         android:layout_width="match_parent"

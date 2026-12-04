@@ -49,11 +49,8 @@ class MessagingTabBar @JvmOverloads constructor(
 
     private val gold = Color.rgb(232, 184, 55)
     private val dark = Color.rgb(36, 37, 41)
-    private val selectedDark = Color.rgb(52, 43, 23)
     private val softText = Color.rgb(197, 197, 197)
     private val pageBackground = Color.rgb(19, 19, 18)
-    private val green = Color.rgb(45, 130, 82)
-    private val red = Color.rgb(170, 48, 58)
 
     private val chatBadgeListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key?.startsWith("unread:") == true) updateChatBadge(UnseenActivity.chatCount(context))
@@ -353,10 +350,7 @@ class MessagingTabBar @JvmOverloads constructor(
             }
         )
 
-        val sendButton = createButton(
-            "BAĞLANTI İSTEĞİ GÖNDER",
-            green
-        )
+        val sendButton = createButton("BAĞLANTI İSTEĞİ GÖNDER")
 
         content.addView(
             sendButton,
@@ -390,10 +384,7 @@ class MessagingTabBar @JvmOverloads constructor(
             )
         )
 
-        val refreshButton = createButton(
-            "LİSTEYİ YENİLE",
-            dark
-        )
+        val refreshButton = createButton("LİSTEYİ YENİLE")
 
         content.addView(
             refreshButton,
@@ -496,10 +487,7 @@ class MessagingTabBar @JvmOverloads constructor(
             }
         )
 
-        val refreshButton = createButton(
-            "İSTEKLERİ YENİLE",
-            dark
-        )
+        val refreshButton = createButton("İSTEKLERİ YENİLE")
 
         content.addView(
             refreshButton,
@@ -692,10 +680,7 @@ class MessagingTabBar @JvmOverloads constructor(
             )
         )
 
-        val editButton = createButton(
-            "DÜZENLE",
-            selectedDark
-        )
+        val editButton = createButton("DÜZENLE")
 
         row.addView(
             editButton,
@@ -707,10 +692,7 @@ class MessagingTabBar @JvmOverloads constructor(
             }
         )
 
-        val removeButton = createButton(
-            "KALDIR",
-            red
-        )
+        val removeButton = createButton("KALDIR")
 
         row.addView(
             removeButton,
@@ -864,23 +846,8 @@ class MessagingTabBar @JvmOverloads constructor(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        val cancelButton = createText("İPTAL", 13f, gold, true).apply {
-            gravity = Gravity.CENTER
-            isClickable = true
-            isFocusable = true
-            background = roundedBackground(Color.rgb(38, 36, 34), gold)
-        }
-        val saveButton = createText("KAYDET", 13f, Color.rgb(27, 22, 14), true).apply {
-            gravity = Gravity.CENTER
-            isClickable = true
-            isFocusable = true
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(10).toFloat()
-                colors = intArrayOf(goldLight, gold)
-                orientation = GradientDrawable.Orientation.LEFT_RIGHT
-            }
-        }
+        val cancelButton = createButton("İPTAL")
+        val saveButton = createButton("KAYDET")
         actions.addView(
             cancelButton,
             LinearLayout.LayoutParams(0, dp(46), 1f).apply { marginEnd = dp(6) }
@@ -998,20 +965,11 @@ class MessagingTabBar @JvmOverloads constructor(
             gravity = Gravity.CENTER
         }
 
-        val acceptButton = createButton(
-            "KABUL",
-            green
-        )
+        val acceptButton = createButton("KABUL")
 
-        val rejectButton = createButton(
-            "REDDET",
-            red
-        )
+        val rejectButton = createButton("REDDET")
 
-        val blockButton = createButton(
-            "ENGELLE",
-            dark
-        )
+        val blockButton = createButton("ENGELLE")
 
         actions.addView(
             acceptButton,
@@ -1223,22 +1181,11 @@ class MessagingTabBar @JvmOverloads constructor(
         }
     }
 
-    private fun createButton(
-        value: String,
-        color: Int
-    ): TextView {
-        return TextView(context).apply {
+    private fun createButton(value: String): TextView =
+        MenuButton(context).apply {
             text = value
-            textSize = 10f
-            setTypeface(null, Typeface.BOLD)
-            setTextColor(Color.WHITE)
-            gravity = Gravity.CENTER
-            isClickable = true
-            isFocusable = true
-            background = roundedBackground(color, gold)
-            setPadding(dp(5), dp(7), dp(5), dp(7))
+            applyMenuStyle(MenuButtonColor.YELLOW, compact = true)
         }
-    }
 
     private fun createDivider(): View {
         return View(context).apply {
@@ -1272,10 +1219,7 @@ class MessagingTabBar @JvmOverloads constructor(
     ) {
         tab ?: return
 
-        tab.background = roundedBackground(
-            if (selected) selectedDark else dark,
-            if (selected) gold else Color.TRANSPARENT
-        )
+        tab.background = MenuButtonColor.YELLOW.background(context, selected)
 
         val label = tab.getChildAt(0) as? TextView
         label?.setTextColor(

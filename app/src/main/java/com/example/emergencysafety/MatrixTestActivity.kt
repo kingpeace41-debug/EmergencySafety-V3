@@ -121,7 +121,7 @@ class MatrixTestActivity : AppCompatActivity() {
         val choices = if (contact == null) peers(client) else listOf(UserId(contact.userId) to contact.deviceId)
         val prefs = getSharedPreferences("matrix_test_" + client.deviceId, MODE_PRIVATE)
         var (user, device) = choices.firstOrNull { it.second == prefs.getString("peer", "") } ?: choices.first()
-        val peerButton = Button(this@MatrixTestActivity).apply { text = "TEST CİHAZI: " + device }
+        val peerButton = MenuButton(this@MatrixTestActivity).apply { text = "TEST CİHAZI: " + device }
         testLayout.addView(peerButton, testLayout.indexOfChild(sasText))
 
         sasButton.isEnabled = true
@@ -184,7 +184,7 @@ class MatrixTestActivity : AppCompatActivity() {
             sasText.text = "İki telefonda da cihaz doğrulama ekranını aç. Bir telefondan istek gönder ve ekrandaki üç sayıyı karşılaştır."
         }
         fun roomAction(label: String, test: String, block: suspend () -> Unit) {
-            addControl(Button(this@MatrixTestActivity).apply {
+            addControl(MenuButton(this@MatrixTestActivity).apply {
                 text = label
                 setOnClickListener {
                     if (busy) return@setOnClickListener
@@ -227,7 +227,7 @@ class MatrixTestActivity : AppCompatActivity() {
         addControl(messageInput)
         var lastChecks = MatrixPolicyAudit.checks.get()
         var lastDenials = MatrixPolicyAudit.denied.get()
-        addControl(Button(this@MatrixTestActivity).apply {
+        addControl(MenuButton(this@MatrixTestActivity).apply {
             text = "ANAHTAR POLİTİKASI RAPORU"
             setOnClickListener {
                 val checks = MatrixPolicyAudit.checks.get()
@@ -294,7 +294,7 @@ class MatrixTestActivity : AppCompatActivity() {
                         }
                     }
                     .setNegativeButton("İptal", null)
-                    .show()
+                    .showMenuDialog()
             }
         }
         roomAction("ŞİFRELİ ODAYA KATIL", "ROOM_JOIN") {
@@ -536,7 +536,7 @@ class MatrixTestActivity : AppCompatActivity() {
             setPadding(0, 8, 0, 24)
         }
 
-        testButton = Button(this).apply {
+        testButton = MenuButton(this).apply {
             text = "SUNUCUYA BAĞLAN"
             setOnClickListener {
                 runConnectionTest()
@@ -547,22 +547,22 @@ class MatrixTestActivity : AppCompatActivity() {
         layout.addView(statusText)
         layout.addView(resultText)
         layout.addView(testButton)
-        layout.addView(Button(this).apply {
+        layout.addView(MenuButton(this).apply {
             text = "YEREL DEPOLAMA TESTİ"
             setOnClickListener { runStorageTest() }
         })
 
-        layout.addView(Button(this).apply {
+        layout.addView(MenuButton(this).apply {
             text = "MATRIX OTURUMUNU BAŞLAT"
             setOnClickListener { runSessionTest(this) }
         })
 
-        layout.addView(Button(this).apply {
+        layout.addView(MenuButton(this).apply {
             text = "MATRIX SENKRONİZASYON TESTİ"
             setOnClickListener { runSyncTest(this) }
         })
 
-        layout.addView(Button(this).apply {
+        layout.addView(MenuButton(this).apply {
             text = "ŞİFRELEME ANAHTARLARINI DOĞRULA"
             setOnClickListener { runKeyTest(this) }
         })
@@ -571,7 +571,7 @@ class MatrixTestActivity : AppCompatActivity() {
             for (index in 3 until layout.childCount) layout.getChildAt(index).visibility = android.view.View.GONE
         }
         testLayout = layout
-        continuousButton = Button(this).apply {
+        continuousButton = MenuButton(this).apply {
             text = "SÜREKLİ SENKRONİZASYON BAŞLAT"
             setOnClickListener { runContinuousSync() }
         }
@@ -579,14 +579,14 @@ class MatrixTestActivity : AppCompatActivity() {
         if (contactVerification) continuousButton.visibility = android.view.View.GONE
         sasText = TextView(this).apply { text = "SAS için sürekli senkronizasyonu başlat."; gravity = Gravity.CENTER; textSize = 18f }
         layout.addView(sasText)
-        sasButton = Button(this).apply { text = "CİHAZ DOĞRULAMA İSTEĞİ GÖNDER"; isEnabled = false }
-        trustButton = Button(this).apply { text = "KAYITLI CİHAZ GÜVENİNİ KONTROL ET"; isEnabled = false }
-        sasAction = Button(this).apply { text = "DOĞRULAMA İŞLEMİ"; isEnabled = false }
-        sasReject = Button(this).apply { text = "EŞLEŞMİYOR / İPTAL"; isEnabled = false }
+        sasButton = MenuButton(this).apply { text = "CİHAZ DOĞRULAMA İSTEĞİ GÖNDER"; isEnabled = false }
+        trustButton = MenuButton(this).apply { text = "KAYITLI CİHAZ GÜVENİNİ KONTROL ET"; isEnabled = false }
+        sasAction = MenuButton(this).apply { text = "DOĞRULAMA İŞLEMİ"; isEnabled = false }
+        sasReject = MenuButton(this).apply { text = "EŞLEŞMİYOR / İPTAL"; isEnabled = false }
         listOf(sasButton, sasAction, sasReject, trustButton).forEach { layout.addView(it) }
         if (contactVerification) {
             trustButton.visibility = android.view.View.GONE
-            layout.addView(Button(this).apply {
+            layout.addView(MenuButton(this).apply {
                 text = "SOHBETE DÖN"
                 setOnClickListener { finish() }
             })

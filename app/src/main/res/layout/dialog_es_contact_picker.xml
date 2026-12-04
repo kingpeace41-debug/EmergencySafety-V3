@@ -60,26 +60,20 @@
         android:layout_height="wrap_content"
         android:orientation="horizontal">
 
-        <Button
+        <com.example.emergencysafety.MenuButton
             android:id="@+id/btnEsRemoveContact"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:backgroundTint="#9E2028"
-            android:text="KİŞİYİ KALDIR"
-            android:textColor="#FFFFFF"
-            android:textSize="12sp" />
+            android:text="KİŞİYİ KALDIR" />
 
-        <Button
+        <com.example.emergencysafety.MenuButton
             android:id="@+id/btnEsPickerCancel"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:layout_marginStart="8dp"
-            android:backgroundTint="#424242"
-            android:text="VAZGEÇ"
-            android:textColor="#FFFFFF"
-            android:textSize="12sp" />
+            android:text="VAZGEÇ" />
 
     </LinearLayout>
 

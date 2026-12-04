@@ -58,7 +58,7 @@ internal val emergencySafetyGuide = listOf(
         """
         Dört ayrı komut vardır: acil durumu başlat, acil durumu iptal et, siren ve flaşı başlat, siren ve flaşı durdur. Her birine farklı bir şifre ver.
 
-        Hazır düzende renk listesinden bir renk, sayı listesinden 11–99 arasında bir sayı seç. Kendi kelimeni kullanmak için “Şifremi kendim belirleyeceğim” tuşuna dokun. Tablodaki Renk sütunu Kelime olur. Her satıra yalnızca harflerden oluşan bir kelime yaz ve sayı listesinden 10–99 arasında bir sayı seç. “Renk ve sayıya dön” ile hazır tabloyu açabilirsin. Son olarak “Komutları kaydet” tuşuna bas.
+        Hazır düzende renk listesinden bir renk, sayı listesinden 10–99 arasında bir sayı seç. Kendi kelimeni kullanmak için “Şifremi kendim belirleyeceğim” tuşuna dokun. Tablodaki Renk sütunu Kelime olur. Her satıra yalnızca harflerden oluşan bir kelime yaz ve sayı listesinden 10–99 arasında bir sayı seç. “Renk ve sayıya dön” ile hazır tabloyu açabilirsin. Son olarak “Komutları kaydet” tuşuna bas.
 
         Günlük konuşmada az geçen, kolay söyleyebildiğin bir kelime seç. Örneğin Leylek 41 komutunu “leylek kırk bir” diye söyle. Dinleme açıkken aynı komutu kısa arayla iki kez tamamla. Telefon farklı mesafelerde ve ortam sesleri varken sözcükleri farklı algılayabilir. Önceden alıcılara haber vererek, ekran açıkken ve kilitliyken dene.
         """.trimIndent(),
@@ -105,9 +105,9 @@ internal val emergencySafetyGuide = listOf(
     GuideSection(
         "Sarı menü · Bağlantılar, mesajlar ve aramalar",
         """
-        Sarı kalkana dokun. Bağlantı isteğini gönder ve karşı taraf kabul ettiğinde sohbeti aç. “Bu sohbet iki uçtan şifrelidir” ifadesi özel sohbeti gösterir. Cihaz doğrulaması istenirse sohbetin sunduğu bağlantıyı izle.
+        Sarı kalkana dokun. Bağlantı isteğini gönder ve karşı taraf kabul ettiğinde sohbeti aç. “Bu sohbet iki uçtan şifrelidir” ifadesi özel sohbeti gösterir.
 
-        Gelen bir mesajı sağa kaydırınca yanıtın üzerinde o mesajdan alıntı görünür. Arama simgeleriyle sesli veya görüntülü arama yapabilirsin. Arama geldiğinde “Yanıtla” ya da “Reddet”i seç. Arama bittikten sonra süre veya cevapsız arama bilgisi sohbette görünür.
+        Gelen bir mesajı sağa kaydırınca yanıtın üzerinde o mesajdan alıntı görünür. Arama simgeleriyle sesli veya görüntülü arama yapabilirsin. Arama geldiğinde “YANITLA” ya da “REDDET”i seç. Arama bittikten sonra süre veya cevapsız arama bilgisi sohbette görünür.
 
         Mikrofonu görüşme içinden kapatıp açabilirsin. Görüntülü aramada kendi kamera önizlemeni ekranda sürükleyebilir ve ses çıkışını Bluetooth’a alabilirsin. Dosya veya fotoğrafı başka bir uygulamadan göndermek için Android’in paylaşım menüsünde “ES ile paylaş”ı seç ve alıcıyı belirle.
         """.trimIndent(),

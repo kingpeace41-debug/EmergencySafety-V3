@@ -557,7 +557,7 @@ class AuthActivity : AppCompatActivity() {
                 openMainActivity()
             }
             .setCancelable(false)
-            .show()
+            .showMenuDialog()
     }
 
     private fun linkGoogleAccount(accessToken: String) {

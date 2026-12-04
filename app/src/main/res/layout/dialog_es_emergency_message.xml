@@ -43,24 +43,20 @@
         android:layout_marginTop="16dp"
         android:orientation="horizontal">
 
-        <Button
+        <com.example.emergencysafety.MenuButton
             android:id="@+id/btnEsMessageClear"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:backgroundTint="#555555"
-            android:text="SİL"
-            android:textColor="#FFFFFF" />
+            android:text="SİL" />
 
-        <Button
+        <com.example.emergencysafety.MenuButton
             android:id="@+id/btnEsMessageSave"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_marginStart="10dp"
             android:layout_weight="1"
-            android:backgroundTint="#C62828"
-            android:text="KAYDET"
-            android:textColor="#FFFFFF" />
+            android:text="KAYDET" />
 
     </LinearLayout>
 

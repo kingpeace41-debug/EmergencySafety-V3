@@ -71,41 +71,31 @@
             </LinearLayout>
         </LinearLayout>
 
-        <Button
+        <com.example.emergencysafety.MenuButton
             android:id="@+id/btnCustomVoiceCommands"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="20dp"
-            android:background="@drawable/red_action_button"
-            android:text="ŞİFREMİ KENDİM BELİRLEYECEĞİM"
-            android:textColor="#FFFFFF" />
+            android:text="ŞİFREMİ KENDİM BELİRLEYECEĞİM" />
 
-        <Button
+        <com.example.emergencysafety.MenuButton
             android:id="@+id/btnSaveVoiceCommands"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="10dp"
-            android:backgroundTint="#B3252C"
-            android:text="KOMUTLARI KAYDET"
-            android:textColor="#FFFFFF" />
+            android:text="KOMUTLARI KAYDET" />
 
-        <Button
+        <com.example.emergencysafety.MenuButton
             android:id="@+id/btnEmergencyMedia"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:background="@drawable/red_action_button"
-            android:minHeight="48dp"
-            android:textAllCaps="false"
-            android:textColor="#FFFFFF" />
+            android:layout_marginTop="10dp" />
 
-        <Button
+        <com.example.emergencysafety.MenuButton
             android:id="@+id/btnBackVoiceCommands"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="10dp"
-            android:backgroundTint="#424242"
-            android:text="GERİ DÖN"
-            android:textColor="#FFFFFF" />
+            android:text="GERİ DÖN" />
     </LinearLayout>
 </ScrollView>

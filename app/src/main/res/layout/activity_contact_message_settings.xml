@@ -106,22 +106,18 @@
         android:textColor="#FFFFFF"
         android:textColorHint="#CCCCCC" />
 
-    <Button
+    <com.example.emergencysafety.MenuButton
         android:id="@+id/btnSaveContacts"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="12dp"
-        android:backgroundTint="#D32F2F"
-        android:text="KAYDET"
-        android:textColor="#FFFFFF" />
+        android:text="KAYDET" />
 
-    <Button
+    <com.example.emergencysafety.MenuButton
         android:id="@+id/btnBackContacts"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="10dp"
-        android:backgroundTint="#424242"
-        android:text="GERİ DÖN"
-        android:textColor="#FFFFFF" />
+        android:text="GERİ DÖN" />
 
 </LinearLayout>

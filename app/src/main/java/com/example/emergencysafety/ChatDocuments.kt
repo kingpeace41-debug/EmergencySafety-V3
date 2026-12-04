@@ -84,7 +84,7 @@ internal class ChatDocuments(private val activity: AppCompatActivity, private va
             if (current() != dest) return@launch
             AlertDialog.Builder(activity, R.style.YellowPhotoDialog).setTitle("Dosya gönderilsin mi?")
                 .setMessage(ChatDocument.safeName(name)).setNegativeButton("Vazgeç", null)
-                .setPositiveButton("Gönder") { _, _ -> read(uri, name, dest) }.show()
+                .setPositiveButton("Gönder") { _, _ -> read(uri, name, dest) }.showMenuDialog()
         } catch (e: CancellationException) { throw e }
         catch (_: Exception) { notice("Dosya seçilemedi.") }
     }

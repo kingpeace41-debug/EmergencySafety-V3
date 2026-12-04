@@ -57,7 +57,7 @@ internal class ChatPhotoPicker(
                 } else if (ContextCompat.checkSelfPermission(activity, Manifest.permission.CAMERA) ==
                     PackageManager.PERMISSION_GRANTED) launchCamera()
                 else permission.launch(Manifest.permission.CAMERA)
-            }.show()
+            }.showMenuDialog()
     }
 
     private fun launchCamera() {
@@ -105,7 +105,7 @@ internal class ChatPhotoPicker(
                 AlertDialog.Builder(activity, R.style.YellowPhotoDialog).setTitle("Fotoğraf gönderilsin mi?").setView(view)
                     .setNegativeButton("Vazgeç", null).setPositiveButton("Gönder") { _, _ ->
                         if (currentChat() == destination) send(jpeg, destination.second)
-                    }.show()
+                    }.showMenuDialog()
             } catch (error: CancellationException) { throw error }
             catch (_: Exception) { notifyUser("Fotoğraf okunamadı.") }
             finally { temp?.delete() }

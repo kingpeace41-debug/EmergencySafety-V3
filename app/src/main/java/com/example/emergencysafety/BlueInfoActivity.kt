@@ -19,23 +19,14 @@ import com.google.android.gms.oss.licenses.OssLicensesMenuActivity
 
 class BlueInfoActivity : AppCompatActivity() {
 
-    private val headings = listOf(
-        "Kullanım Kılavuzu",
-        "Acil Durum İletişimi",
-        "Gizlilik Politikası",
-        "Hukuki Bilgilendirme",
-        "Hikâyemiz",
-        "Açık Kaynak Lisansları",
-        "Uygulama Hakkında"
-    )
-
-    private val descriptions = listOf(
-        "EmergencySafety'nin sarı mesajlaşma bölümü günlük sohbet, sosyal medya veya eğlence amacıyla değil; acil durumlarda ve acil durum hazırlığında güvenilir kişilerle iletişim kurmak için tasarlanmıştır.\n\nLütfen bu alanı yalnızca acil durumlarla ilgili iletişim ve hazırlık amacıyla kullanın. Gereksiz mesajlar, önemli yardım çağrılarının fark edilmesini zorlaştırabilir.\n\nMesaj gönderildi bilgisi, mesajın mutlaka okunduğu veya yardımın ulaştığı anlamına gelmez. Resmi acil yardım hizmetleriyle iletişimin yerini tutmaz.",
-        "GİZLİLİK BİLGİLENDİRMESİ — TASLAK\n\nEmergencySafety, işlevleri için gerekli verileri mümkün olduğunca sınırlı tutmayı hedefler. E-posta ile hesap doğrulaması yapılır. Mesajlaşma hizmetinin çalışması için sunucuda hesap, bağlantı, mesaj ve teslim/okunma durumlarına ilişkin kayıtlar bulunabilir. Bildirimler için cihaz bildirim belirteçleri işlenebilir.\n\nKonum, mikrofon ve kamera özellikleri ilgili cihaz izinlerine ve kullanıcının başlattığı güvenlik işlevlerine bağlıdır. Sesle başlatılan acil durumda, önceden açık rıza verdiyseniz ses kaydı ve kamera izni varsa fotoğraflar seçtiğiniz acil durum kişilerine gönderilmeye çalışılır. Rızanızı kırmızı menüden geri alabilirsiniz. Firebase bildirimleri ve e-posta gönderimi gibi üçüncü taraf altyapılar kullanılmaktadır. Bu nedenle hiçbir verinin üçüncü taraf hizmetlerce işlenmediği söylenemez.\n\nMesajların uçtan uca şifrelendiği şu aşamada garanti edilmemektedir. Veri saklama süreleri, silme yöntemleri ve hizmet sağlayıcıların ayrıntıları doğrulanarak yayın öncesinde tamamlanacak resmi gizlilik politikası ayrıca yayımlanacaktır. Bu metin nihai KVKK aydınlatma metni değildir.",
-        "EmergencySafety, resmi acil çağrı, ambulans, sağlık veya kolluk hizmeti değildir. Yardım istemeyi kolaylaştıran tamamlayıcı bir güvenlik aracıdır.\n\nİnternet kesintisi, pil durumu, cihaz ve işletim sistemi kısıtlamaları, eksik izinler veya üçüncü taraf hizmet arızaları nedeniyle sesli komutlar algılanamayabilir; mesajlar, bildirimler ve konum bilgileri gecikebilir ya da ulaşmayabilir.\n\nUygulama, her koşulda kesintisiz çalışmayı veya yardımın mutlaka ulaşmasını garanti etmez. Acil tehlikede uygun olduğunda 112'yi arayın.\n\nUygulamayı başkalarının mahremiyetini ihlal etmek veya hukuka aykırı kayıt yapmak için kullanmayın. Bu açıklama kanunen sınırlandırılamayan hakları ortadan kaldırmaz. Yayın öncesi hukuki inceleme yapılacaktır.",
-        "Bir fikir, bir cep telefonu ve yapay zekâ…\n\nEmergencySafety, tehlike anında telefonuna ulaşamayan bir insanın nasıl yardım isteyebileceği sorusuyla başlayan bir fikirden doğdu.\n\nGeliştiricisi, 44 yaşında ve yazılım geliştirme bilgisi olmadan, yalnızca bir cep telefonu ve ChatGPT yardımıyla bu fikri gerçek bir Android uygulamasına dönüştürmeye başladı.\n\nDenemeler, hatalar, tekrar yapılan derlemeler ve iki telefonla gerçekleştirilen testler bu yolculuğun parçası oldu. Hedef, günlük bir sohbet uygulaması değil; ihtiyaç anında insanlara yardımcı olabilecek, şeffaf ve güvenlik odaklı bir araç geliştirmek.\n\nNot: Hâlâ kodlama bilmiyorum.",
-        "",
-        "EmergencySafety\n\nGüvenlik odaklı acil durum hazırlığı, yardım çağrısı ve iletişim uygulaması.\n\nKırmızı: Acil durum protokolleri\nSarı: Acil durum iletişimi\nMavi: Yakındaki hizmetler ve bilgi merkezi\n\nBu bölümdeki politika ve hukuki metinler yayın öncesi taslak niteliğindedir. Uygulamanın gerçek teknik işleyişi ve mevzuat gereklilikleri doğrulanarak güncellenecektir."
+    private val pages = listOf(
+        "Kullanım Kılavuzu" to emergencySafetyGuide,
+        "Acil Durum İletişimi" to emergencyCommunicationInfo,
+        "Gizlilik Politikası" to privacyInformation,
+        "Hukuki Bilgilendirme" to legalInformation,
+        "Hikâyemiz" to projectStory,
+        "Açık Kaynak Lisansları" to emptyList(),
+        "Uygulama Hakkında" to aboutInformation
     )
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -87,21 +78,13 @@ class BlueInfoActivity : AppCompatActivity() {
             gravity = Gravity.CENTER
         }
         content.addView(title)
-        content.addView(text("Güvenlik • Şeffaflık • Bilinçli kullanım", 12f).apply {
-            gravity = Gravity.CENTER
-            setPadding(0, dp(5), 0, dp(18))
-        })
-
-        headings.forEachIndexed { index, heading ->
-            val row = text(heading + "   ›", 16f, true).apply {
-                background = panelBackground()
-                setPadding(dp(15), dp(17), dp(12), dp(17))
-                isClickable = true
-                isFocusable = true
-                contentDescription = heading
+        title.setPadding(0, 0, 0, dp(14))
+        pages.forEach { (heading, sections) ->
+            val row = MenuButton(this).apply {
+                text = heading
                 setOnClickListener {
-                    if (heading == "Açık Kaynak Lisansları") showOpenSourceLicenses()
-                    else showInfoDetail(heading, descriptions.getOrNull(index - 1))
+                    if (sections.isEmpty()) showOpenSourceLicenses()
+                    else showInfoDetail(heading, sections = sections)
                 }
             }
             content.addView(row, LinearLayout.LayoutParams(
@@ -177,13 +160,20 @@ class BlueInfoActivity : AppCompatActivity() {
     }
 
     private fun licenseLink(label: String, action: () -> Unit): TextView =
-        text(label, 15f, true).apply {
-            setPadding(dp(6), dp(15), dp(6), dp(15))
-            isFocusable = true
+        MenuButton(this).apply {
+            text = label
+            val margin = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            margin.topMargin = dp(7)
+            layoutParams = margin
             setOnClickListener { action() }
         }
 
-    private fun showInfoDetail(heading: String, body: String?, backLabel: String = "‹ Bilgi merkezine dön") {
+    private fun showInfoDetail(
+        heading: String,
+        body: String? = null,
+        backLabel: String = "‹ Bilgi merkezine dön",
+        sections: List<GuideSection> = emptyList()
+    ) {
         val dialog = Dialog(this)
         val scroll = ScrollView(this)
         val content = LinearLayout(this).apply {
@@ -198,7 +188,7 @@ class BlueInfoActivity : AppCompatActivity() {
                 setLineSpacing(dp(4).toFloat(), 1f)
             })
         } else {
-            emergencySafetyGuide.forEach { section ->
+            sections.forEach { section ->
                 val sectionTitle = text(section.title, 17f, true).apply {
                     setPadding(0, dp(20), 0, dp(6))
                     androidx.core.view.ViewCompat.setAccessibilityHeading(this, true)
@@ -219,10 +209,7 @@ class BlueInfoActivity : AppCompatActivity() {
                 })
             }
         }
-        content.addView(text(backLabel, 14f, true).apply {
-            setPadding(dp(5), dp(12), dp(5), dp(12))
-            setOnClickListener { dialog.dismiss() }
-        })
+        content.addView(licenseLink(backLabel) { dialog.dismiss() })
         scroll.addView(content)
         dialog.setContentView(scroll)
         dialog.show()

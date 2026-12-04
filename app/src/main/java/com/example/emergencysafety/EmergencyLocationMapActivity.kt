@@ -160,7 +160,7 @@ class EmergencyLocationMapActivity : AppCompatActivity() {
                     }
                 )
             }
-            .show()
+            .showMenuDialog()
     }
 
     private fun confirmRevocation() {
@@ -178,7 +178,7 @@ class EmergencyLocationMapActivity : AppCompatActivity() {
                     }
                 )
             }
-            .show()
+            .showMenuDialog()
     }
 
     private fun <T : Any> runShareRequest(
@@ -234,15 +234,13 @@ class EmergencyLocationMapActivity : AppCompatActivity() {
         val actions = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
         }
-        openMapsButton = Button(this).apply {
+        openMapsButton = MenuButton(this).apply {
             text = "Google Haritalar’da aç"
-            isAllCaps = false
             isEnabled = false
             setOnClickListener { openGoogleMaps() }
         }
-        shareButton = Button(this).apply {
+        shareButton = MenuButton(this).apply {
             text = "Son noktayı paylaş"
-            isAllCaps = false
             isEnabled = false
             setOnClickListener { shareLocation() }
         }
@@ -250,15 +248,13 @@ class EmergencyLocationMapActivity : AppCompatActivity() {
         actions.addView(shareButton, LinearLayout.LayoutParams(0, -2, 1f))
         layout.addView(actions)
         val liveActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        liveShareButton = Button(this).apply {
+        liveShareButton = MenuButton(this).apply {
             text = "Canlı bağlantıyı paylaş"
-            isAllCaps = false
             isEnabled = false
             setOnClickListener { confirmLiveShare() }
         }
-        revokeButton = Button(this).apply {
+        revokeButton = MenuButton(this).apply {
             text = "Canlı bağlantıları iptal et"
-            isAllCaps = false
             isEnabled = false
             setOnClickListener { confirmRevocation() }
         }

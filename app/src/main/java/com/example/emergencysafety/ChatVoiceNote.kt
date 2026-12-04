@@ -59,7 +59,7 @@ internal class ChatVoiceNote(private val activity: Activity) {
                         send(file.readBytes())
                     } catch (_: Exception) { toast("Ses kaydı gönderilemedi.") }
                     finally { close() }
-                }.setOnCancelListener { close() }.show()
+                }.setOnCancelListener { close() }.showMenuDialog()
         } catch (_: Exception) { failed("Mikrofon açılamadı.") }
     }
 
@@ -81,7 +81,7 @@ internal class ChatVoiceNote(private val activity: Activity) {
             }
             dialog = AlertDialog.Builder(activity, R.style.YellowPhotoDialog)
                 .setTitle("Sesli mesaj").setPositiveButton("Kapat") { _, _ -> close() }
-                .setOnCancelListener { close() }.show()
+                .setOnCancelListener { close() }.showMenuDialog()
             audio.prepareAsync()
         } catch (_: Exception) { failed("Sesli mesaj oynatılamadı.") }
     }

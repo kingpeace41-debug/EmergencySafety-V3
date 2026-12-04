@@ -143,14 +143,11 @@
             android:backgroundTint="#888888"
             android:layout_marginBottom="20dp" />
 
-        <Button
+        <com.example.emergencysafety.MenuButton
             android:id="@+id/btnSave"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="KAYDET VE ÇIK"
-            android:textColor="#FFFFFF"
-            android:backgroundTint="#D32F2F"
-            android:textSize="16sp" />
+            android:text="KAYDET VE ÇIK" />
 
     </LinearLayout>
 </ScrollView>

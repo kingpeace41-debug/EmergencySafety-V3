@@ -54,7 +54,7 @@ class VoiceCommandSettingsActivity : AppCompatActivity() {
                 .setTitle("Acil durumda ses ve fotoğraf")
                 .setMessage("Kayıtları seçtiğin kişilere gönderebilmek için önce hesabına giriş yap.")
                 .setPositiveButton("Tamam", null)
-                .show()
+                .showMenuDialog()
             return
         }
         if (EmergencyMediaConsent.isEnabled(this)) {
@@ -69,7 +69,7 @@ class VoiceCommandSettingsActivity : AppCompatActivity() {
             if (!AppPermissionManager.isGranted(this, android.Manifest.permission.CAMERA)) {
                 dialog.setNeutralButton("Kamera izni") { _, _ -> requestEmergencyCamera() }
             }
-            dialog.show()
+            dialog.showMenuDialog()
             return
         }
 
@@ -94,7 +94,7 @@ class VoiceCommandSettingsActivity : AppCompatActivity() {
                         packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_CAMERA_ANY)
                     ) requestEmergencyCamera()
                 }
-            }.show()
+            }.showMenuDialog()
     }
 
     private fun requestEmergencyCamera() {
@@ -208,7 +208,7 @@ class VoiceCommandSettingsActivity : AppCompatActivity() {
                 .setMessage("Günlük konuşmanda az geçen ve rahat söyleyebildiğin bir kelime ile iki haneli bir sayı kullan. Kaydettikten sonra farklı uzaklıklardan dene. Her denemede komutunu kısa bir arayla iki kez söyle.")
                 .setPositiveButton("Anladım") { _, _ ->
                     prefs.edit().putBoolean("phrase_guidance_read", true).apply()
-                }.show()
+                }.showMenuDialog()
         }
     }
 
