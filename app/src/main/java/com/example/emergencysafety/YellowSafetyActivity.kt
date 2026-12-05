@@ -1750,6 +1750,45 @@ class YellowSafetyActivity : AppCompatActivity() {
                 }
             }, LinearLayout.LayoutParams(dp(44), dp(48)))
         }
+        val options = createText("⋮", 24f, gold, true).apply {
+            gravity = Gravity.CENTER
+            contentDescription = "Sohbet seçenekleri"
+            setOnClickListener { anchor ->
+                PopupMenu(this@YellowSafetyActivity, anchor).apply {
+                    menu.add("Kişiyi engelle").setOnMenuItemClickListener {
+                        showBrandedDialog(
+                            title = "Kişiyi engelle",
+                            message = displayName + " adlı kişiyi engellemek istiyor musun?",
+                            positiveText = "Engelle",
+                            negativeText = "Vazgeç",
+                            onNegative = {},
+                            onPositive = {
+                                anchor.isEnabled = false
+                                Thread {
+                                    val result = runCatching {
+                                        ConnectionApi.respond(applicationContext, connection.id, "block")
+                                    }.getOrNull()
+                                    runOnUiThread {
+                                        if (!isFinishing && !isDestroyed) {
+                                            anchor.isEnabled = true
+                                            Toast.makeText(this@YellowSafetyActivity,
+                                                result?.message ?: "Engelleme sonucu doğrulanamadı.",
+                                                Toast.LENGTH_LONG).show()
+                                            if (result?.success == true && activePrivateConnection?.id == connection.id) {
+                                                showConversationList()
+                                            }
+                                        }
+                                    }
+                                }.start()
+                            }
+                        )
+                        true
+                    }
+                    show()
+                }
+            }
+        }
+        header.addView(options, LinearLayout.LayoutParams(dp(48), dp(48)))
         screen.addView(header)
 
         val divider = View(this).apply {
