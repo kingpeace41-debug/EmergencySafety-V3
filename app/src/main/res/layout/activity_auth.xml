@@ -64,54 +64,13 @@
         </FrameLayout>
     </LinearLayout>
 
-    <!-- E-POSTA GİRİŞİ -->
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:background="#121E30"
-        android:orientation="vertical"
-        android:padding="10dp">
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="E-posta adresiniz"
-            android:textColor="#EAF0FA"
-            android:textSize="12sp"
-            android:textStyle="bold" />
-
-        <EditText
-            android:id="@+id/authEmail"
-            android:layout_width="match_parent"
-            android:layout_height="46dp"
-            android:layout_marginTop="5dp"
-            android:autofillHints="emailAddress"
-            android:backgroundTint="#52749F"
-            android:hint="ornek@email.com"
-            android:inputType="textEmailAddress"
-            android:paddingStart="12dp"
-            android:paddingEnd="12dp"
-            android:singleLine="true"
-            android:textColor="#FFFFFF"
-            android:textColorHint="#8191A8" />
-
-        <com.example.emergencysafety.MenuButton
-            android:id="@+id/btnAuthLogin"
-            android:layout_width="match_parent"
-            android:layout_height="48dp"
-            android:layout_marginTop="10dp"
-            android:text="KOD GÖNDER" />
-
-    </LinearLayout>
-
-    <!-- GOOGLE ILE DEVAM ET: Islev sonraki adimda baglanacak -->
     <com.example.emergencysafety.MenuButton
         android:id="@+id/btnAuthGoogle"
         android:layout_width="match_parent"
         android:layout_height="48dp"
         android:layout_marginTop="8dp"
-        android:text="GOOGLE İLE DEVAM ET" />
+        android:textAllCaps="false"
+        android:text="Google ile kayıt ol" />
 
 
 
