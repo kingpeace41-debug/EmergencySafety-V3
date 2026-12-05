@@ -411,6 +411,10 @@ class AuthActivity : AppCompatActivity() {
     private fun startGoogleLogin() {
         googleButton.isEnabled = false
         googleButton.text = "GOOGLE HESABI AÇILIYOR..."
+        wolfTouchArea.isEnabled = false
+        stopWolfReaction()
+        angryWolfImage.animate().cancel()
+        angryWolfImage.animate().alpha(1f).setDuration(wolfFadeInDuration).start()
 
         val googleOption = GetGoogleIdOption.Builder()
             .setServerClientId(GOOGLE_WEB_CLIENT_ID)
@@ -423,6 +427,7 @@ class AuthActivity : AppCompatActivity() {
             .build()
 
         CoroutineScope(Dispatchers.Main).launch {
+            var sessionRequestStarted = false
             try {
                 val result = CredentialManager.create(this@AuthActivity)
                     .getCredential(this@AuthActivity, request)
@@ -525,18 +530,24 @@ class AuthActivity : AppCompatActivity() {
                         }
                     }
                 }
+                sessionRequestStarted = true
             } catch (_: GetCredentialException) {
                 showMessage("Google hesap seçimi tamamlanamadı.")
             } catch (_: Exception) {
                 showMessage("Google girişinde bir hata oluştu.")
             } finally {
-                if (!isFinishing && !isDestroyed) resetGoogleButton()
+                if (!sessionRequestStarted && !isFinishing && !isDestroyed) resetGoogleButton()
             }
         }
     }
 
     private fun resetGoogleButton() {
         if (::googleButton.isInitialized) {
+            if (!googleButton.isEnabled) {
+                angryWolfImage.animate().cancel()
+                angryWolfImage.animate().alpha(0f).setDuration(200L).start()
+                wolfTouchArea.isEnabled = true
+            }
             googleButton.isEnabled = true
             googleButton.text = if (getSharedPreferences("GoogleLoginHistory", MODE_PRIVATE)
                     .getBoolean("registered", false)) "Google ile giriş yap" else "Google ile kayıt ol"
