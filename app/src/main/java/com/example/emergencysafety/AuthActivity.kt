@@ -412,9 +412,7 @@ class AuthActivity : AppCompatActivity() {
         googleButton.isEnabled = false
         googleButton.text = "GOOGLE HESABI AÇILIYOR..."
         wolfTouchArea.isEnabled = false
-        stopWolfReaction()
-        angryWolfImage.animate().cancel()
-        angryWolfImage.animate().alpha(1f).setDuration(wolfFadeInDuration).start()
+        startWolfReaction()
 
         val googleOption = GetGoogleIdOption.Builder()
             .setServerClientId(GOOGLE_WEB_CLIENT_ID)
@@ -544,8 +542,7 @@ class AuthActivity : AppCompatActivity() {
     private fun resetGoogleButton() {
         if (::googleButton.isInitialized) {
             if (!googleButton.isEnabled) {
-                angryWolfImage.animate().cancel()
-                angryWolfImage.animate().alpha(0f).setDuration(200L).start()
+                stopWolfReaction()
                 wolfTouchArea.isEnabled = true
             }
             googleButton.isEnabled = true
