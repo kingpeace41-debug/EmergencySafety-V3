@@ -963,6 +963,9 @@ class MainActivity : AppCompatActivity() {
                         android.util.Log.w("MatrixSession", "Could not remember the device storage")
                     }
                 }
+                // Preserve registration history for sessions created before Google-only onboarding.
+                getSharedPreferences("GoogleLoginHistory", MODE_PRIVATE).edit()
+                    .putBoolean("registered", true).apply()
                 EmergencyMediaConsent.revoke(app)
                 SecureSessionStore.clearSession(app)
                 UnseenActivity.clearNotifications(app)
