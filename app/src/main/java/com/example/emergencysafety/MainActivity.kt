@@ -780,21 +780,27 @@ class MainActivity : AppCompatActivity() {
 
         panel.addView(message)
 
-        val positiveButton = MenuButton(this)
-        val deleteButton = MenuButton(this).apply {
-            text = "Hesabımı sil"
-            applyMenuStyle(MenuButtonColor.RED)
+        fun accountButton(label: String, fill: Int): MenuButton = MenuButton(this).apply {
+            text = label
+            setTextColor(Color.WHITE)
+            backgroundTintList = android.content.res.ColorStateList.valueOf(fill)
+        }
+
+        val navy = Color.rgb(20, 43, 80)
+        val positiveButton = accountButton("Çıkış yap", navy)
+        val deleteButton = accountButton("Hesabı sil", Color.rgb(218, 18, 24)).apply {
             visibility = if (isRegistered) View.VISIBLE else View.GONE
         }
-        val negativeButton = MenuButton(this).apply { text = "Kapat" }
-        if (isRegistered) {
-            positiveButton.backgroundTintList =
-                android.content.res.ColorStateList.valueOf(Color.rgb(135, 206, 250))
-            positiveButton.setTextColor(Color.rgb(10, 35, 55))
+        val negativeButton = accountButton("Kapat", navy)
+        val actionRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(positiveButton, LinearLayout.LayoutParams(0, dp(48), 1f))
+            addView(deleteButton, LinearLayout.LayoutParams(0, dp(48), 1f).apply {
+                marginStart = dp(8)
+            })
         }
-        for (button in listOf(positiveButton, deleteButton, negativeButton)) {
-            panel.addView(button, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(6) })
-        }
+        panel.addView(actionRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+        panel.addView(negativeButton, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(6) })
 
         dialog.setContentView(ScrollView(this).apply { addView(panel) })
         dialog.setCancelable(true)
@@ -845,6 +851,7 @@ class MainActivity : AppCompatActivity() {
                     "Bu telefondaki tüm EmergencySafety verileri ve ayarları temizlenecek. " +
                     "Devam etmek için bağlı Google hesabını doğrula."
                 positiveButton.visibility = View.GONE
+                (deleteButton.layoutParams as LinearLayout.LayoutParams).apply { marginStart = 0 }
                 negativeButton.text = "Vazgeç"
                 deleteButton.text = "Evet, hesabımı sil"
                 deleteButton.setOnClickListener {
