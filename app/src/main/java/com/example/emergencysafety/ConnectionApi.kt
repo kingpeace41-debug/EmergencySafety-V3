@@ -908,6 +908,12 @@ internal object ConnectionApi {
         )
     }
 
+    fun deletionChallenge(context: Context): JSONObject =
+        request(context, "/auth/account/deletion-challenge", "POST", JSONObject())
+
+    fun deleteAccount(context: Context, googleIdToken: String): JSONObject =
+        request(context, "/auth/account/delete", "POST", JSONObject().put("idToken", googleIdToken))
+
     private fun request(
         context: Context,
         path: String,

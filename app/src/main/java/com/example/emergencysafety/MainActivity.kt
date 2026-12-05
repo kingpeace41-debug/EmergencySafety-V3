@@ -1,6 +1,13 @@
 
 package com.example.emergencysafety
 
+import androidx.credentials.CredentialManager
+import androidx.credentials.CustomCredential
+import androidx.credentials.GetCredentialRequest
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import android.Manifest
 import android.app.Dialog
 import android.graphics.BitmapFactory
@@ -773,45 +780,23 @@ class MainActivity : AppCompatActivity() {
 
         panel.addView(message)
 
-        val buttonRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply {
-                topMargin = dp(12)
-            }
+        val positiveButton = MenuButton(this)
+        val deleteButton = MenuButton(this).apply {
+            text = "Hesabımı sil"
+            applyMenuStyle(MenuButtonColor.RED)
+            visibility = if (isRegistered) View.VISIBLE else View.GONE
+        }
+        val negativeButton = MenuButton(this).apply { text = "Kapat" }
+        if (isRegistered) {
+            positiveButton.backgroundTintList =
+                android.content.res.ColorStateList.valueOf(Color.rgb(135, 206, 250))
+            positiveButton.setTextColor(Color.rgb(10, 35, 55))
+        }
+        for (button in listOf(positiveButton, deleteButton, negativeButton)) {
+            panel.addView(button, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(6) })
         }
 
-        val positiveButton = MenuButton(this).apply { text = "ÇIKIŞ YAP" }
-        val negativeButton = MenuButton(this).apply { text = "KAPAT" }
-
-        buttonRow.addView(
-            positiveButton,
-            LinearLayout.LayoutParams(
-                0,
-                dp(48),
-                1f
-            ).apply {
-                marginEnd = dp(6)
-            }
-        )
-
-        buttonRow.addView(
-            negativeButton,
-            LinearLayout.LayoutParams(
-                0,
-                dp(48),
-                1f
-            ).apply {
-                marginStart = dp(6)
-            }
-        )
-
-        panel.addView(buttonRow)
-
-        dialog.setContentView(panel)
+        dialog.setContentView(ScrollView(this).apply { addView(panel) })
         dialog.setCancelable(true)
         dialog.show()
 
@@ -854,7 +839,36 @@ class MainActivity : AppCompatActivity() {
             positiveButton.text = "ÇIKIŞ YAP"
             negativeButton.text = "KAPAT"
 
+            deleteButton.setOnClickListener {
+                title.text = "HESAP SİLME ONAYI"
+                message.text = "Sohbet ve kişi listene erişimini kalıcı olarak kaybedeceksin. " +
+                    "Bu telefondaki tüm EmergencySafety verileri ve ayarları temizlenecek. " +
+                    "Devam etmek için bağlı Google hesabını doğrula."
+                positiveButton.visibility = View.GONE
+                negativeButton.text = "Vazgeç"
+                deleteButton.text = "Evet, hesabımı sil"
+                deleteButton.setOnClickListener {
+                    deleteButton.isEnabled = false
+                    negativeButton.isEnabled = false
+                    dialog.setCancelable(false)
+                    lifecycleScope.launch {
+                        try {
+                            verifyAndRequestAccountDeletion()
+                            dialog.dismiss()
+                            showAcceptedAccountDeletion()
+                        } catch (error: CancellationException) {
+                            throw error
+                        } catch (error: Exception) {
+                            message.text = error.localizedMessage ?: "Silme isteği doğrulanamadı."
+                            deleteButton.isEnabled = true
+                            negativeButton.isEnabled = true
+                            dialog.setCancelable(true)
+                        }
+                    }
+                }
+            }
             positiveButton.setOnClickListener {
+                deleteButton.visibility = View.GONE
                 title.text = "ÇIKIŞ ONAYI"
 
                 message.text =
@@ -880,6 +894,49 @@ class MainActivity : AppCompatActivity() {
                 dialog.dismiss()
             }
         }
+    }
+
+    private suspend fun verifyAndRequestAccountDeletion() {
+        val challenge = withContext(Dispatchers.IO) { ConnectionApi.deletionChallenge(applicationContext) }
+        val nonce = challenge.optString("nonce")
+        check(challenge.optBoolean("success") && Regex("[A-Za-z0-9_-]{43}").matches(nonce)) {
+            challenge.optString("message", "Silme doğrulaması başlatılamadı.")
+        }
+        val option = GetGoogleIdOption.Builder()
+            .setServerClientId(AuthActivity.GOOGLE_WEB_CLIENT_ID)
+            .setNonce(nonce)
+            .setFilterByAuthorizedAccounts(false)
+            .setAutoSelectEnabled(false)
+            .build()
+        val request = GetCredentialRequest.Builder().addCredentialOption(option).build()
+        val credential = try {
+            CredentialManager.create(this).getCredential(this, request).credential
+        } catch (_: androidx.credentials.exceptions.GetCredentialException) {
+            error("Google doğrulaması tamamlanmadı.")
+        }
+        check(credential is CustomCredential &&
+            credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
+            "Google hesabı doğrulanamadı."
+        }
+        val token = GoogleIdTokenCredential.createFrom(credential.data).idToken
+        val response = withContext(Dispatchers.IO) { ConnectionApi.deleteAccount(applicationContext, token) }
+        check(response.optBoolean("success")) { response.optString("message", "Silme isteği onaylanamadı.") }
+    }
+
+    private var cleanupDialog: AlertDialog? = null
+
+    private fun showAcceptedAccountDeletion() {
+        if (cleanupDialog?.isShowing == true) return
+        val state = getSharedPreferences("PendingAccountCleanup", MODE_PRIVATE)
+        state.edit().putBoolean("accepted", true).commit()
+        cleanupDialog = AlertDialog.Builder(this)
+            .setTitle("Hesap silme isteğin alındı")
+            .setMessage("Tamam’a dokunduğunda bu cihazdaki uygulama verileri temizlenecek ve EmergencySafety kapanacak.")
+            .setCancelable(false)
+            .setPositiveButton("Tamam") { _, _ ->
+                val manager = getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+                if (!manager.clearApplicationUserData()) window.decorView.post { showAcceptedAccountDeletion() }
+            }.show()
     }
 
     private var logoutInProgress = false
@@ -1028,6 +1085,10 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (getSharedPreferences("PendingAccountCleanup", MODE_PRIVATE).getBoolean("accepted", false)) {
+            showAcceptedAccountDeletion()
+            return
+        }
         UnseenActivity.prefs(this).registerOnSharedPreferenceChangeListener(badgeListener)
         getSharedPreferences("AppSettings", MODE_PRIVATE).registerOnSharedPreferenceChangeListener(voiceStatusListener)
         refreshShieldCount()

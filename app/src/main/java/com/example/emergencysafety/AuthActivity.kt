@@ -45,7 +45,7 @@ class AuthActivity : AppCompatActivity() {
         private const val API_BASE_URL =
             "https://emergency-safety.com/api"
 
-        private const val GOOGLE_WEB_CLIENT_ID =
+        internal const val GOOGLE_WEB_CLIENT_ID =
             "570778658948-8v7l8t4vsprfmfn4gdbh8jfu2c2q0f2d.apps.googleusercontent.com"
 
         private const val REQUEST_INITIAL_PERMISSIONS = 301
