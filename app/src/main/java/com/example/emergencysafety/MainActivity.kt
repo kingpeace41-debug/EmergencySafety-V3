@@ -761,8 +761,9 @@ class MainActivity : AppCompatActivity() {
             })
             val choosePhoto = TextView(this).apply {
                 text = "PROFİL FOTOĞRAFI SEÇ / DEĞİŞTİR"
-                textSize = 12f
-                setTextColor(Color.rgb(230, 196, 106))
+                textSize = 14f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(Color.rgb(255, 218, 125))
                 gravity = Gravity.CENTER
                 setPadding(0, dp(2), 0, dp(8))
                 setOnClickListener { selectProfilePhoto.launch("image/*") }
